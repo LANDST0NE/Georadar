@@ -1,0 +1,73 @@
+{
+  "collection_id": 21,
+  "monotonic_ns": 1051152180615473,
+  "capture_start_ns": 1051152180615593,
+  "capture_end_ns": 1051152213344466,
+  "trace_count": 8,
+  "traces": [
+    {
+      "input": 0,
+      "output": 0,
+      "points": 201,
+      "freq_file": "i0_o0_freq.npy",
+      "s11_file": "i0_o0_s11.npy",
+      "s21_file": "i0_o0_s21.npy"
+    },
+    {
+      "input": 1,
+      "output": 0,
+      "points": 201,
+      "freq_file": "i1_o0_freq.npy",
+      "s11_file": "i1_o0_s11.npy",
+      "s21_file": "i1_o0_s21.npy"
+    },
+    {
+      "input": 2,
+      "output": 0,
+      "points": 201,
+      "freq_file": "i2_o0_freq.npy",
+      "s11_file": "i2_o0_s11.npy",
+      "s21_file": "i2_o0_s21.npy"
+    },
+    {
+      "input": 3,
+      "output": 0,
+      "points": 201,
+      "freq_file": "i3_o0_freq.npy",
+      "s11_file": "i3_o0_s11.npy",
+      "s21_file": "i3_o0_s21.npy"
+    },
+    {
+      "input": 0,
+      "output": 1,
+      "points": 201,
+      "freq_file": "i0_o1_freq.npy",
+      "s11_file": "i0_o1_s11.npy",
+      "s21_file": "i0_o1_s21.npy"
+    },
+    {
+      "input": 1,
+      "output": 1,
+      "points": 201,
+      "freq_file": "i1_o1_freq.npy",
+      "s11_file": "i1_o1_s11.npy",
+      "s21_file": "i1_o1_s21.npy"
+    },
+    {
+      "input": 2,
+      "output": 1,
+      "points": 201,
+      "freq_file": "i2_o1_freq.npy",
+      "s11_file": "i2_o1_s11.npy",
+      "s21_file": "i2_o1_s21.npy"
+    },
+    {
+      "input": 3,
+      "output": 1,
+      "points": 201,
+      "freq_file": "i3_o1_freq.npy",
+      "s11_file": "i3_o1_s11.npy",
+      "s21_file": "i3_o1_s21.npy"
+    }
+  ]
+}
