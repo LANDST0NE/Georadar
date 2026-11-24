@@ -1,0 +1,118 @@
+{
+  "collection_id": 1,
+  "monotonic_ns": 20242583804073,
+  "combos": [
+    {
+      "input": 0,
+      "output": 0,
+      "freq_key": "freq_i0_o0",
+      "s11_key": "s11_i0_o0",
+      "s21_key": "s21_i0_o0"
+    },
+    {
+      "input": 1,
+      "output": 0,
+      "freq_key": "freq_i1_o0",
+      "s11_key": "s11_i1_o0",
+      "s21_key": "s21_i1_o0"
+    },
+    {
+      "input": 2,
+      "output": 0,
+      "freq_key": "freq_i2_o0",
+      "s11_key": "s11_i2_o0",
+      "s21_key": "s21_i2_o0"
+    },
+    {
+      "input": 3,
+      "output": 0,
+      "freq_key": "freq_i3_o0",
+      "s11_key": "s11_i3_o0",
+      "s21_key": "s21_i3_o0"
+    },
+    {
+      "input": 0,
+      "output": 1,
+      "freq_key": "freq_i0_o1",
+      "s11_key": "s11_i0_o1",
+      "s21_key": "s21_i0_o1"
+    },
+    {
+      "input": 1,
+      "output": 1,
+      "freq_key": "freq_i1_o1",
+      "s11_key": "s11_i1_o1",
+      "s21_key": "s21_i1_o1"
+    },
+    {
+      "input": 2,
+      "output": 1,
+      "freq_key": "freq_i2_o1",
+      "s11_key": "s11_i2_o1",
+      "s21_key": "s21_i2_o1"
+    },
+    {
+      "input": 3,
+      "output": 1,
+      "freq_key": "freq_i3_o1",
+      "s11_key": "s11_i3_o1",
+      "s21_key": "s21_i3_o1"
+    },
+    {
+      "input": 0,
+      "output": 2,
+      "freq_key": "freq_i0_o2",
+      "s11_key": "s11_i0_o2",
+      "s21_key": "s21_i0_o2"
+    },
+    {
+      "input": 1,
+      "output": 2,
+      "freq_key": "freq_i1_o2",
+      "s11_key": "s11_i1_o2",
+      "s21_key": "s21_i1_o2"
+    },
+    {
+      "input": 2,
+      "output": 2,
+      "freq_key": "freq_i2_o2",
+      "s11_key": "s11_i2_o2",
+      "s21_key": "s21_i2_o2"
+    },
+    {
+      "input": 3,
+      "output": 2,
+      "freq_key": "freq_i3_o2",
+      "s11_key": "s11_i3_o2",
+      "s21_key": "s21_i3_o2"
+    },
+    {
+      "input": 0,
+      "output": 3,
+      "freq_key": "freq_i0_o3",
+      "s11_key": "s11_i0_o3",
+      "s21_key": "s21_i0_o3"
+    },
+    {
+      "input": 1,
+      "output": 3,
+      "freq_key": "freq_i1_o3",
+      "s11_key": "s11_i1_o3",
+      "s21_key": "s21_i1_o3"
+    },
+    {
+      "input": 2,
+      "output": 3,
+      "freq_key": "freq_i2_o3",
+      "s11_key": "s11_i2_o3",
+      "s21_key": "s21_i2_o3"
+    },
+    {
+      "input": 3,
+      "output": 3,
+      "freq_key": "freq_i3_o3",
+      "s11_key": "s11_i3_o3",
+      "s21_key": "s21_i3_o3"
+    }
+  ]
+}

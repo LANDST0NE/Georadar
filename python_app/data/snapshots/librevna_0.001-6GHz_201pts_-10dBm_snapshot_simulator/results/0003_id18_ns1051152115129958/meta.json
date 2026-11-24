@@ -1,0 +1,25 @@
+{
+  "collection_id": 18,
+  "monotonic_ns": 1051152115129958,
+  "collection_payload_count": 2,
+  "collection_payloads": [
+    {
+      "kind": 3,
+      "name": "gpr_accumulator",
+      "x_points": 300,
+      "y_points": 300,
+      "x_axis_file": "collection_000_gpr_accumulator_kind3_x_axis.npy",
+      "y_axis_file": "collection_000_gpr_accumulator_kind3_y_axis.npy",
+      "image_file": "collection_000_gpr_accumulator_kind3_image.npy"
+    },
+    {
+      "kind": 4,
+      "name": "gpr_points",
+      "rows": 4,
+      "columns": 3,
+      "table_file": "collection_001_gpr_points_kind4_table.npy"
+    }
+  ],
+  "block_count": 0,
+  "blocks": []
+}

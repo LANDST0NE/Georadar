@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Radar System
+Comment=Радиолокационная система
+Exec=/home/callisto/Documents/radar_system/autostart.sh
+Path=/home/callisto/Documents/radar_system
+Icon=utilities-system-monitor
+Terminal=false
+StartupNotify=true
+Categories=Utility;Science;
