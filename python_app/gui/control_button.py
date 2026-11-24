@@ -1,13 +1,13 @@
 """Physical GPIO buttons watcher for Raspberry Pi 5 using gpiozero.
 
-Watches 3 tactile buttons connected to GND (active-low, internal pull-up):
-- START:     GPIO 26 (BCM 26, Physical Pin 37)
-- STOP:      GPIO 20 (BCM 20, Physical Pin 38)
-- REFERENCE: GPIO 21 (BCM 21, Physical Pin 40)
-- GND:       Physical Pin 39 (adjacent common ground)
+Watches 4 tactile buttons connected to dedicated GND pins (active-low, internal pull-up):
+- Button 1 (START / STOP toggle): BCM 5  (Physical Pin 29) + GND (Physical Pin 30)
+- Button 2 (REFERENCE):           BCM 13 (Physical Pin 33) + GND (Physical Pin 34)
+- Button 3 (DEPTH +):             BCM 21 (Physical Pin 40) + GND (Physical Pin 39)
+- Button 4 (DEPTH -):             BCM 20 (Physical Pin 38) + GND (Physical Pin 25)
 
-Button presses emit Qt signals to execute actions on the GUI main thread,
-and log messages to console and autostart.log.
+Button presses emit Qt signals to execute actions strictly on the GUI main thread.
+All events are logged to the console and /home/callisto/Documents/radar_system/autostart.log.
 """
 
 from __future__ import annotations
@@ -38,17 +38,22 @@ def log_gpio_event(message: str) -> None:
 
 
 class GpioButtonsWatcher(QObject):
-    """Monitor physical push-buttons on Raspberry Pi 5 using gpiozero."""
+    """Monitor 4 physical push-buttons on Raspberry Pi 5 using gpiozero."""
 
-    start_pressed = pyqtSignal()
-    stop_pressed = pyqtSignal()
+    toggle_start_stop_pressed = pyqtSignal()
     reference_pressed = pyqtSignal()
+    depth_up_pressed = pyqtSignal()
+    depth_down_pressed = pyqtSignal()
     failed = pyqtSignal(str)
 
-    # Pin assignment (BCM numbers)
-    PIN_START = 26       # BCM 26 -> Physical Pin 37
-    PIN_STOP = 20        # BCM 20 -> Physical Pin 38
-    PIN_REFERENCE = 21   # BCM 21 -> Physical Pin 40
+    # Pin assignment (BCM numbers):
+    PIN_START_STOP = 5   # BCM 5  -> Pin 29 (GND Pin 30)
+    PIN_REFERENCE = 13   # BCM 13 -> Pin 33 (GND Pin 34)
+    PIN_DEPTH_UP = 21    # BCM 21 -> Pin 40 (GND Pin 39)
+    PIN_DEPTH_DOWN = 20  # BCM 20 -> Pin 38 (GND Pin 25)
+
+    # Debounce time: 30 ms (0.03 s) for fast response without contact chatter
+    BOUNCE_TIME_S = 0.03
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -56,42 +61,34 @@ class GpioButtonsWatcher(QObject):
         self._is_active = False
 
     def start(self) -> None:
-        """Initialize gpiozero buttons with pull_up=True and bounce_time=0.2."""
+        """Initialize gpiozero buttons with pull_up=True and bounce_time=0.03."""
         if self._is_active:
             return
 
         try:
             from gpiozero import Button
         except (ImportError, Exception) as exc:
-            msg = f"gpiozero is not available ({exc}). Physical buttons disabled."
+            msg = f"gpiozero is not available ({exc}). Physical GPIO buttons disabled."
             logger.warning(msg)
             return
 
         try:
-            btn_start = Button(self.PIN_START, pull_up=True, bounce_time=0.2)
-            btn_stop = Button(self.PIN_STOP, pull_up=True, bounce_time=0.2)
-            btn_ref = Button(self.PIN_REFERENCE, pull_up=True, bounce_time=0.2)
+            btn_start_stop = Button(self.PIN_START_STOP, pull_up=True, bounce_time=self.BOUNCE_TIME_S)
+            btn_ref = Button(self.PIN_REFERENCE, pull_up=True, bounce_time=self.BOUNCE_TIME_S)
+            btn_depth_up = Button(self.PIN_DEPTH_UP, pull_up=True, bounce_time=self.BOUNCE_TIME_S)
+            btn_depth_down = Button(self.PIN_DEPTH_DOWN, pull_up=True, bounce_time=self.BOUNCE_TIME_S)
 
-            def _on_start() -> None:
-                log_gpio_event("[GPIO] Нажата кнопка СТАРТ")
-                self.start_pressed.emit()
+            btn_start_stop.when_pressed = self.toggle_start_stop_pressed.emit
+            btn_ref.when_pressed = self.reference_pressed.emit
+            btn_depth_up.when_pressed = self.depth_up_pressed.emit
+            btn_depth_down.when_pressed = self.depth_down_pressed.emit
 
-            def _on_stop() -> None:
-                log_gpio_event("[GPIO] Нажата кнопка СТОП")
-                self.stop_pressed.emit()
-
-            def _on_ref() -> None:
-                log_gpio_event("[GPIO] Нажата кнопка РЕФЕРЕНС")
-                self.reference_pressed.emit()
-
-            btn_start.when_pressed = _on_start
-            btn_stop.when_pressed = _on_stop
-            btn_ref.when_pressed = _on_ref
-
-            self._buttons = [btn_start, btn_stop, btn_ref]
+            self._buttons = [btn_start_stop, btn_ref, btn_depth_up, btn_depth_down]
             self._is_active = True
             log_gpio_event(
-                "[GPIO] Сервис физических кнопок успешно запущен (СТАРТ=GPIO26, СТОП=GPIO20, РЕФЕРЕНС=GPIO21)"
+                "[GPIO] Сервис 4 физических кнопок успешно запущен: "
+                "СТАРТ/СТОП=GPIO5, РЕФЕРЕНС=GPIO13, ГЛУБИНА+=GPIO21, ГЛУБИНА-=GPIO20 "
+                f"(задержка дребезга {int(self.BOUNCE_TIME_S * 1000)} мс)"
             )
         except Exception as exc:
             self._is_active = False

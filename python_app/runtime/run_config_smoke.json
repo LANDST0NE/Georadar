@@ -2,7 +2,7 @@
   "radar": {
     "model": "librevna",
     "serial": "",
-    "driver_mode": "mock",
+    "driver_mode": "native",
     "mock_signal_hz": 5000000.0,
     "sweep": {
       "start_hz": 1000000.0,
@@ -15,7 +15,7 @@
   "switches": {
     "port1": {
       "name": "port1",
-      "driver_mode": "mock",
+      "driver_mode": "native",
       "driver": "h7992",
       "radar_port": 1,
       "positions": 4,
@@ -27,7 +27,7 @@
     },
     "port2": {
       "name": "port2",
-      "driver_mode": "mock",
+      "driver_mode": "native",
       "driver": "h7992",
       "radar_port": 2,
       "positions": 4,

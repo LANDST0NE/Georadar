@@ -60,7 +60,25 @@ while ! check_vna; do
     sleep 5
 done
 
-log_msg "Векторный анализатор готов к работе! Запуск основной программы start.sh..."
+log_msg "Векторный анализатор готов к работе!"
+
+# Проверяем и логируем активный driver_mode из run_config.json
+ACTIVE_CONFIG="${SCRIPT_DIR}/run_config.json"
+RADAR_DRIVER_MODE="unknown"
+if [[ -f "${ACTIVE_CONFIG}" ]]; then
+    RADAR_DRIVER_MODE=$(python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        cfg = json.load(f)
+    print(cfg.get("radar", {}).get("driver_mode", "unknown"))
+except Exception:
+    print("unknown")
+' "${ACTIVE_CONFIG}" 2>/dev/null || echo "unknown")
+fi
+
+log_msg "Активный режим драйвера радара: ${RADAR_DRIVER_MODE} (профиль: ${ACTIVE_CONFIG})"
+log_msg "Запуск основной программы start.sh..."
 
 cd "${SCRIPT_DIR}"
 exec "${SCRIPT_DIR}/start.sh"
