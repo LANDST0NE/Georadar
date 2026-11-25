@@ -18,6 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from python_app.gui.app_window import AppWindow
+from python_app.gui.field_hud import create_tactical_splash
 from python_app.gui.theme import apply_light_theme
 
 
@@ -66,11 +67,19 @@ def main() -> int:
     apply_light_theme(app)
     # PyQtGraph foreground controls axis lines, tick text, labels, and titles.
     pg.setConfigOptions(antialias=True, background="#ffffff", foreground="#ffffff")
+    splash = None
+    if not _is_headless():
+        splash = create_tactical_splash()
+        splash.show()
+        app.processEvents()
+
     window = AppWindow(PROJECT_ROOT)
     if _is_headless():
         _install_unix_signal_handlers(app, window)
     else:
         window.showMaximized()
+        if splash is not None:
+            splash.finish(window)
     exit_code = app.exec()
     # Release hardware, SHM readers and child processes before exiting so that a
     # systemd restart (after a headless fatal exit) starts from a clean slate.

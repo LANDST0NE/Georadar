@@ -33,6 +33,10 @@ class AppWindowControlButtonMixin:
             watcher.reference_pressed.connect(self._on_gpio_reference)
             watcher.depth_up_pressed.connect(self._on_gpio_depth_up)
             watcher.depth_down_pressed.connect(self._on_gpio_depth_down)
+            watcher.save_snapshot_held.connect(self._on_gpio_save_snapshot_held)
+            watcher.cycle_palette_held.connect(self._on_gpio_cycle_palette_held)
+            watcher.toggle_mode_held.connect(self._on_gpio_toggle_mode_held)
+            watcher.toggle_field_view_held.connect(self._on_gpio_toggle_field_view_held)
             watcher.failed.connect(self._on_control_button_failed)
             watcher.start()
         except Exception as exc:  # noqa: BLE001
@@ -41,7 +45,7 @@ class AppWindowControlButtonMixin:
 
         self._control_button_watcher = watcher
         self._log(
-            "GPIO 4-button watcher initialized: "
+            "GPIO 4-button watcher initialized (short + hold 0.8s): "
             f"START/STOP=GPIO{watcher.PIN_START_STOP}, REF=GPIO{watcher.PIN_REFERENCE}, "
             f"DEPTH+=GPIO{watcher.PIN_DEPTH_UP}, DEPTH-=GPIO{watcher.PIN_DEPTH_DOWN}"
         )
@@ -94,6 +98,57 @@ class AppWindowControlButtonMixin:
         if hasattr(self, "_update_field_hud"):
             self._update_field_hud()
 
+    def _on_gpio_save_snapshot_held(self) -> None:
+        """Long-press Button 1: save current runtime snapshot."""
+        has_data = bool(
+            getattr(self, "_raw_history", None)
+            or getattr(self, "_pre_history", None)
+            or getattr(self, "_result_history", None)
+        )
+        if not has_data:
+            log_gpio_event("[GPIO] Удержание Кнопка 1 [СНАПШОТ]: Нет данных для сохранения")
+            if hasattr(self, "_show_osd"):
+                self._show_osd("⚠ NO DATA TO SAVE", color="#ffb300")
+            return
+        log_gpio_event("[GPIO] Удержание Кнопка 1 [СНАПШОТ]: Сохранение снапшота")
+        self._log("GPIO [LONG-PRESS 1]: Сохранение снапшота.")
+        self._save_snapshot()
+        if hasattr(self, "_show_osd"):
+            self._show_osd("💾 SNAPSHOT SAVED", color="#38bdf8")
+
+    def _on_gpio_cycle_palette_held(self) -> None:
+        """Long-press Button 2: cycle GPR heatmap color palette."""
+        if hasattr(self, "_cycle_gpr_palette"):
+            palette_name = self._cycle_gpr_palette()
+            log_gpio_event(f"[GPIO] Удержание Кнопка 2 [ПАЛИТРА]: {palette_name}")
+            self._log(f"GPIO [LONG-PRESS 2]: Палитра -> {palette_name}.")
+            if hasattr(self, "_show_osd"):
+                self._show_osd(f"🎨 PALETTE: {palette_name}", color="#c084fc")
+
+    def _on_gpio_toggle_mode_held(self) -> None:
+        """Long-press Button 3: toggle processing mode between GPR and B-Scan."""
+        if hasattr(self, "_processing_mode"):
+            current = self._processing_mode.currentText()
+            target = "bscan" if current != "bscan" else "gpr"
+            idx = self._processing_mode.findText(target)
+            if idx >= 0:
+                self._processing_mode.setCurrentIndex(idx)
+                log_gpio_event(f"[GPIO] Удержание Кнопка 3 [РЕЖИМ]: Переключено на {target.upper()}")
+                self._log(f"GPIO [LONG-PRESS 3]: Режим -> {target.upper()}.")
+                if hasattr(self, "_show_osd"):
+                    self._show_osd(f"📡 MODE: {target.upper()}", color="#38bdf8")
+
+    def _on_gpio_toggle_field_view_held(self) -> None:
+        """Long-press Button 4: toggle Field View (clean screen vs engineering panel)."""
+        if hasattr(self, "_toggle_field_view"):
+            self._toggle_field_view()
+            field_on = not self._settings_panel.isVisible()
+            state_str = "ON" if field_on else "OFF"
+            log_gpio_event(f"[GPIO] Удержание Кнопка 4 [FIELD VIEW]: {state_str}")
+            self._log(f"GPIO [LONG-PRESS 4]: Field View -> {state_str}.")
+            if hasattr(self, "_show_osd"):
+                self._show_osd(f"🖥 FIELD VIEW: {state_str}", color="#94a3b8")
+
     def _adjust_depth(self, delta_m: float) -> float:
         """Synchronously adjust sounding and visual depth by delta_m in [1.0, 50.0] meters."""
         current_depth = 14.0
@@ -145,6 +200,10 @@ class AppWindowControlButtonMixin:
             watcher.reference_pressed,
             watcher.depth_up_pressed,
             watcher.depth_down_pressed,
+            watcher.save_snapshot_held,
+            watcher.cycle_palette_held,
+            watcher.toggle_mode_held,
+            watcher.toggle_field_view_held,
             watcher.failed,
         ):
             try:

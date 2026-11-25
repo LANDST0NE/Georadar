@@ -152,11 +152,23 @@ class AppWindowUiMixin:
         self._plot_stack.addWidget(self._trace_plots_container)
 
     def _build_gpr_plot_page(self) -> None:
-        """Create GPR page in plot stack."""
+        """Create split-screen GPR page (2D radargram + synchronized Live A-Scan)."""
+        self._gpr_split_container = QWidget()
+        split_layout = QHBoxLayout(self._gpr_split_container)
+        split_layout.setContentsMargins(0, 0, 0, 0)
+        split_layout.setSpacing(6)
+
         self._gpr_plot = self._create_plot_widget(background="#0f141c")
         self._gpr_plot.showGrid(x=True, y=True, alpha=0.2)
         self._configure_gpr_plot_axes()
-        self._plot_stack.addWidget(self._gpr_plot)
+        split_layout.addWidget(self._gpr_plot, stretch=3)
+
+        self._gpr_ascan_plot = self._create_plot_widget(background="#0f141c")
+        self._gpr_ascan_plot.showGrid(x=True, y=True, alpha=0.2)
+        self._configure_gpr_ascan_axes()
+        split_layout.addWidget(self._gpr_ascan_plot, stretch=1)
+
+        self._plot_stack.addWidget(self._gpr_split_container)
 
     def _build_settings_toggle(self, root_layout: QHBoxLayout) -> None:
         """Create narrow button used to collapse or show settings panel."""
@@ -326,6 +338,12 @@ class AppWindowUiMixin:
         peak_m = getattr(self, "_last_peak_depth_m", None)
         hud.update_peak(peak_m)
 
+        snr_db = getattr(self, "_last_snr_db", None)
+        hud.update_snr(snr_db)
+
+        top_target = getattr(self, "_last_top_target_depth_m", None)
+        hud.update_target(top_target)
+
     def _toggle_log_panel(self, *, visible: bool | None = None) -> None:
         """Toggle runtime log body visibility or force a specific state."""
         if visible is None:
@@ -350,7 +368,7 @@ class AppWindowUiMixin:
             self._plot_stack.setCurrentWidget(self._bscan_plot)
             return
         if mode in {"gpr", "legacy_gpr"}:
-            self._plot_stack.setCurrentWidget(self._gpr_plot)
+            self._plot_stack.setCurrentWidget(self._gpr_split_container)
             return
         self._plot_stack.setCurrentWidget(self._trace_plots_container)
 

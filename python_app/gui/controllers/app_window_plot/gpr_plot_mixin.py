@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from PyQt6.QtCore import QRectF, Qt
 import numpy as np
 import pyqtgraph as pg
@@ -12,6 +14,13 @@ from python_app.orchestration.gpr_locator import (
     collection_payloads_by_prefix as gpr_collection_payloads_by_prefix,
     filter_object_rows as gpr_filter_object_rows,
     gpr_object_rows as extract_gpr_object_rows,
+)
+
+_GPR_PALETTES: tuple[tuple[str, list[str]], ...] = (
+    ("EMERALD", ["#081c15", "#1b4332", "#ffd166", "#f94144"]),
+    ("INFERNO", ["#0a0612", "#51127c", "#b73779", "#fc8961", "#fcfdbf"]),
+    ("VIRIDIS", ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"]),
+    ("GRAYSCALE", ["#0b0f14", "#475569", "#94a3b8", "#f8fafc"]),
 )
 
 
@@ -45,11 +54,58 @@ class AppWindowGprPlotMixin:
         if self._gpr_points_item is not None:
             self._gpr_points_item.setData(x=[], y=[])
             self._gpr_points_item.hide()
+        rings_item = getattr(self, "_gpr_target_rings_item", None)
+        if rings_item is not None:
+            rings_item.setData(x=[], y=[])
+            rings_item.hide()
         if self._gpr_region_centers_item is not None:
             self._gpr_region_centers_item.setData(x=[], y=[])
             self._gpr_region_centers_item.hide()
+        self._last_top_target_depth_m = None
+        self._last_snr_db = None
         self._hide_gpr_peak_marker()
+        self._clear_gpr_ascan()
         self._gpr_plot.setTitle(self._gpr_plot_title())
+
+    def _configure_gpr_ascan_axes(self) -> None:
+        """Configure Live A-Scan plot axes and disable manual mouse pan/zoom."""
+        ascan = getattr(self, "_gpr_ascan_plot", None)
+        if ascan is None:
+            return
+        plot_item = ascan.getPlotItem()
+        plot_item.showAxis("left", show=True)
+        plot_item.showAxis("bottom", show=True)
+        plot_item.setClipToView(True)
+        ascan.setLabel("bottom", "Amplitude")
+        ascan.setLabel("left", "Range", units="m")
+        ascan.setTitle("Live A-Scan")
+        view_box = ascan.getViewBox()
+        view_box.invertY(False)
+        view_box.enableAutoRange(x=False, y=False)
+        self._disable_gpr_plot_interaction(ascan, view_box)
+
+    def _clear_gpr_ascan(self) -> None:
+        """Clear Live A-Scan curve and peak indicator."""
+        curve = getattr(self, "_gpr_ascan_curve", None)
+        if curve is not None:
+            curve.setData(x=[], y=[])
+        peak_line = getattr(self, "_gpr_ascan_peak_line", None)
+        if peak_line is not None:
+            peak_line.hide()
+        peak_dot = getattr(self, "_gpr_ascan_peak_dot", None)
+        if peak_dot is not None:
+            peak_dot.setData(x=[], y=[])
+            peak_dot.hide()
+
+    def _cycle_gpr_palette(self) -> str:
+        """Cycle through curated GPR heatmap colormaps and apply immediately."""
+        idx = (int(getattr(self, "_gpr_palette_index", 0)) + 1) % len(_GPR_PALETTES)
+        self._gpr_palette_index = idx
+        name, stops = _GPR_PALETTES[idx]
+        self._gpr_lookup_table = self._build_lut(stops)
+        if getattr(self, "_gpr_image_item", None) is not None and self._gpr_image_item.isVisible():
+            self._gpr_image_item.setLookupTable(self._gpr_lookup_table)
+        return name
 
     def _configure_gpr_plot_axes(self) -> None:
         """Apply persistent GPR plot axis labels and base view settings."""
@@ -96,12 +152,23 @@ class AppWindowGprPlotMixin:
         self._configure_gpr_plot_axes()
 
         if self._gpr_lookup_table is None:
-            self._gpr_lookup_table = self._build_lut(["#081c15", "#1b4332", "#ffd166", "#f94144"])
+            idx = int(getattr(self, "_gpr_palette_index", 0)) % len(_GPR_PALETTES)
+            self._gpr_lookup_table = self._build_lut(_GPR_PALETTES[idx][1])
 
         self._gpr_image_item = pg.ImageItem(axisOrder="row-major")
         self._gpr_image_item.setZValue(0)
         self._gpr_image_item.hide()
         plot.addItem(self._gpr_image_item)
+
+        self._gpr_dead_zone = pg.LinearRegionItem(
+            values=(0.0, 0.2),
+            orientation="horizontal",
+            movable=False,
+            brush=pg.mkBrush(255, 82, 82, 26),
+            pen=pg.mkPen(None),
+        )
+        self._gpr_dead_zone.setZValue(2)
+        plot.addItem(self._gpr_dead_zone)
 
         self._gpr_tx_item = pg.ScatterPlotItem()
         self._gpr_tx_item.setZValue(20)
@@ -113,8 +180,13 @@ class AppWindowGprPlotMixin:
         self._gpr_rx_item.hide()
         plot.addItem(self._gpr_rx_item)
 
+        self._gpr_target_rings_item = pg.ScatterPlotItem()
+        self._gpr_target_rings_item.setZValue(31)
+        self._gpr_target_rings_item.hide()
+        plot.addItem(self._gpr_target_rings_item)
+
         self._gpr_points_item = pg.ScatterPlotItem()
-        self._gpr_points_item.setZValue(30)
+        self._gpr_points_item.setZValue(32)
         self._gpr_points_item.hide()
         plot.addItem(self._gpr_points_item)
 
@@ -135,38 +207,126 @@ class AppWindowGprPlotMixin:
         self._gpr_peak_line.hide()
         plot.addItem(self._gpr_peak_line)
 
+        ascan_plot = getattr(self, "_gpr_ascan_plot", None)
+        if ascan_plot is not None:
+            self._configure_gpr_ascan_axes()
+            self._gpr_ascan_dead_zone = pg.LinearRegionItem(
+                values=(0.0, 0.2),
+                orientation="horizontal",
+                movable=False,
+                brush=pg.mkBrush(255, 82, 82, 26),
+                pen=pg.mkPen(None),
+            )
+            self._gpr_ascan_dead_zone.setZValue(2)
+            ascan_plot.addItem(self._gpr_ascan_dead_zone)
+
+            self._gpr_ascan_curve = pg.PlotDataItem(
+                pen=pg.mkPen("#38bdf8", width=2.0),
+                fillLevel=0.0,
+                brush=pg.mkBrush(56, 189, 248, 45),
+            )
+            self._gpr_ascan_curve.setZValue(10)
+            ascan_plot.addItem(self._gpr_ascan_curve)
+
+            self._gpr_ascan_peak_line = pg.InfiniteLine(
+                pos=0.0,
+                angle=0,
+                movable=False,
+                pen=pg.mkPen("#ff9100", width=1.5, style=Qt.PenStyle.DashLine),
+            )
+            self._gpr_ascan_peak_line.setZValue(20)
+            self._gpr_ascan_peak_line.hide()
+            ascan_plot.addItem(self._gpr_ascan_peak_line)
+
+            self._gpr_ascan_peak_dot = pg.ScatterPlotItem(
+                size=10,
+                brush=pg.mkBrush("#ff9100"),
+                pen=pg.mkPen("#ffffff", width=1.2),
+            )
+            self._gpr_ascan_peak_dot.setZValue(25)
+            self._gpr_ascan_peak_dot.hide()
+            ascan_plot.addItem(self._gpr_ascan_peak_dot)
+
     def _hide_gpr_peak_marker(self) -> None:
         """Hide peak reflection indicator line and reset cached peak depth."""
         self._last_peak_depth_m = None
         peak_line = getattr(self, "_gpr_peak_line", None)
         if peak_line is not None:
             peak_line.hide()
+        ascan_line = getattr(self, "_gpr_ascan_peak_line", None)
+        if ascan_line is not None:
+            ascan_line.hide()
+        ascan_dot = getattr(self, "_gpr_ascan_peak_dot", None)
+        if ascan_dot is not None:
+            ascan_dot.setData(x=[], y=[])
+            ascan_dot.hide()
 
     def _update_gpr_peak_marker(self, image: np.ndarray, y_axis: np.ndarray) -> None:
-        """Highlight strongest reflection boundary below the 0.2 m dead zone."""
+        """Update Live A-Scan curve, peak reflection marker, and SNR metric safely."""
         peak_line = getattr(self, "_gpr_peak_line", None)
-        if peak_line is None:
-            return
         try:
             if image.ndim != 2 or image.size == 0 or y_axis.size == 0 or image.shape[0] != y_axis.size:
+                self._last_snr_db = None
                 self._hide_gpr_peak_marker()
+                self._clear_gpr_ascan()
                 return
-            valid_mask = y_axis >= 0.2
+
+            clean_image = np.where(np.isfinite(image), image, 0.0)
+            full_profile = np.max(clean_image, axis=1)
+
+            # Update synchronized Live A-Scan curve
+            ascan_curve = getattr(self, "_gpr_ascan_curve", None)
+            ascan_plot = getattr(self, "_gpr_ascan_plot", None)
+            if ascan_curve is not None and ascan_plot is not None:
+                ascan_curve.setData(x=full_profile, y=y_axis)
+                amp_max = float(np.max(full_profile)) if full_profile.size > 0 else 1.0
+                ascan_plot.setXRange(0.0, max(amp_max * 1.1, 1e-3), padding=0.0)
+
+            valid_mask = np.isfinite(y_axis) & (y_axis >= 0.2)
             if not np.any(valid_mask):
+                self._last_snr_db = None
                 self._hide_gpr_peak_marker()
                 return
-            depth_profile = np.max(image[valid_mask, :], axis=1)
+
+            valid_depths = y_axis[valid_mask]
+            depth_profile = full_profile[valid_mask]
             if depth_profile.size == 0:
+                self._last_snr_db = None
                 self._hide_gpr_peak_marker()
                 return
+
+            # Compute SNR (dB) below 0.2 m dead zone
+            finite_slice = clean_image[valid_mask, :]
+            peak_val = float(np.max(depth_profile))
+            noise_floor = float(np.median(finite_slice)) if finite_slice.size > 0 else 0.0
+            if peak_val > noise_floor and noise_floor > 1e-9:
+                snr_db = 20.0 * math.log10(peak_val / noise_floor)
+                self._last_snr_db = max(0.0, min(60.0, snr_db))
+            elif peak_val > 1e-9:
+                self._last_snr_db = 25.0
+            else:
+                self._last_snr_db = 0.0
+
             peak_idx = int(np.argmax(depth_profile))
-            peak_depth = float(y_axis[valid_mask][peak_idx])
+            peak_depth = float(valid_depths[peak_idx])
             self._last_peak_depth_m = peak_depth
-            peak_line.setValue(peak_depth)
-            if hasattr(peak_line, "label") and peak_line.label is not None:
-                peak_line.label.setFormat(f"▲ PEAK: {peak_depth:.2f} m")
-            peak_line.show()
+
+            if peak_line is not None:
+                peak_line.setValue(peak_depth)
+                if hasattr(peak_line, "label") and peak_line.label is not None:
+                    peak_line.label.setFormat(f"▲ PEAK: {peak_depth:.2f} m")
+                peak_line.show()
+
+            ascan_line = getattr(self, "_gpr_ascan_peak_line", None)
+            if ascan_line is not None:
+                ascan_line.setValue(peak_depth)
+                ascan_line.show()
+            ascan_dot = getattr(self, "_gpr_ascan_peak_dot", None)
+            if ascan_dot is not None:
+                ascan_dot.setData(x=[peak_val], y=[peak_depth])
+                ascan_dot.show()
         except Exception:  # noqa: BLE001
+            self._last_snr_db = None
             self._hide_gpr_peak_marker()
 
     def _clear_gpr_point_labels(self) -> None:
@@ -295,8 +455,12 @@ class AppWindowGprPlotMixin:
             self._gpr_image_item.show()
 
             visible_x_min, visible_x_max, visible_z_min, visible_z_max = self._gpr_visible_bounds()
+            y_display_min = self._gpr_display_y_min(visible_z_min, visible_z_max)
             plot.setXRange(visible_x_min, visible_x_max, padding=0.0)
-            plot.setYRange(self._gpr_display_y_min(visible_z_min, visible_z_max), visible_z_max, padding=0.0)
+            plot.setYRange(y_display_min, visible_z_max, padding=0.0)
+            ascan_plot = getattr(self, "_gpr_ascan_plot", None)
+            if ascan_plot is not None:
+                ascan_plot.setYRange(y_display_min, visible_z_max, padding=0.0)
 
             self._draw_gpr_geometry_markers()
             self._update_gpr_peak_marker(image, y_axis)
@@ -310,24 +474,54 @@ class AppWindowGprPlotMixin:
             else:
                 points = np.zeros((0, 3), dtype=np.float32)
 
+            if points.ndim == 2 and points.shape[1] >= 3 and points.size > 0:
+                finite_mask = np.all(np.isfinite(points[:, :3]), axis=1)
+                points = points[finite_mask]
+            else:
+                points = np.zeros((0, 3), dtype=np.float32)
+
+            rings_item = getattr(self, "_gpr_target_rings_item", None)
             if points.size > 0:
+                self._last_top_target_depth_m = float(points[0, 1])
+                if rings_item is not None:
+                    rings_item.setData(
+                        x=points[:, 0],
+                        y=points[:, 1],
+                        symbol="o",
+                        size=24,
+                        brush=pg.mkBrush(0, 230, 118, 25),
+                        pen=pg.mkPen("#00e676", width=1.8),
+                    )
+                    rings_item.show()
                 self._gpr_points_item.setData(
                     x=points[:, 0],
                     y=points[:, 1],
-                    symbol="d",
-                    size=11,
-                    brush=pg.mkBrush("#ffffff"),
-                    pen=pg.mkPen("#111111", width=1.1),
+                    symbol="+",
+                    size=15,
+                    brush=pg.mkBrush("#00e676"),
+                    pen=pg.mkPen("#ffffff", width=1.4),
                 )
                 self._gpr_points_item.show()
-                for x_value, y_value, score in points:
-                    label_text = f"{float(score):.0f}" if self._processing_mode.currentText() == "legacy_gpr" else f"{float(score):.2f}"
-                    label = pg.TextItem(text=label_text, color="#ffffff", anchor=(0.0, 1.0))
+                is_legacy = self._processing_mode.currentText() == "legacy_gpr"
+                for tgt_idx, (x_value, y_value, score) in enumerate(points, start=1):
+                    score_text = f"{float(score):.0f}" if is_legacy else f"{int(round(float(score) * 100))}%"
+                    label_text = f"TGT #{tgt_idx}: Z={float(y_value):.2f}m ({score_text})"
+                    label = pg.TextItem(
+                        text=label_text,
+                        color="#00e676",
+                        anchor=(0.0, 1.0),
+                        fill=pg.mkBrush(10, 15, 29, 210),
+                        border=pg.mkPen("#00e676", width=1.0),
+                    )
                     label.setZValue(40)
                     label.setPos(float(x_value), float(y_value))
                     plot.addItem(label)
                     self._gpr_point_labels.append(label)
             else:
+                self._last_top_target_depth_m = None
+                if rings_item is not None:
+                    rings_item.setData(x=[], y=[])
+                    rings_item.hide()
                 self._gpr_points_item.setData(x=[], y=[])
                 self._gpr_points_item.hide()
 
@@ -574,8 +768,21 @@ class AppWindowGprPlotMixin:
             self._gpr_image_item.hide()
             self._draw_gpr_geometry_markers()
             self._hide_gpr_peak_marker()
+            self._clear_gpr_ascan()
+            self._last_snr_db = None
+            rings_item = getattr(self, "_gpr_target_rings_item", None)
+            if rings_item is not None:
+                rings_item.setData(x=[], y=[])
+                rings_item.hide()
             self._gpr_region_centers_item.setData(x=[], y=[])
             self._gpr_region_centers_item.hide()
+
+            if object_rows.ndim == 2 and object_rows.shape[1] >= 3 and object_rows.size > 0:
+                object_rows = object_rows[np.all(np.isfinite(object_rows[:, :3]), axis=1)]
+            else:
+                object_rows = np.zeros((0, 3), dtype=np.float32)
+
+            self._last_top_target_depth_m = float(object_rows[0, 1]) if object_rows.size > 0 else None
 
             if object_rows.size > 0:
                 self._gpr_points_item.setData(
@@ -616,8 +823,12 @@ class AppWindowGprPlotMixin:
                 self._gpr_points_item.setData(x=[], y=[])
                 self._gpr_points_item.hide()
 
+            y_display_min = self._gpr_display_y_min(z_min, z_max)
             plot.setXRange(x_min, x_max, padding=0.0)
-            plot.setYRange(self._gpr_display_y_min(z_min, z_max), z_max, padding=0.0)
+            plot.setYRange(y_display_min, z_max, padding=0.0)
+            ascan_plot = getattr(self, "_gpr_ascan_plot", None)
+            if ascan_plot is not None:
+                ascan_plot.setYRange(y_display_min, z_max, padding=0.0)
             plot.setTitle(self._gpr_plot_title(objects_only=True))
         finally:
             plot.setUpdatesEnabled(True)
