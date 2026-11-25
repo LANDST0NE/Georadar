@@ -10,6 +10,8 @@ Layout is intentionally split into two independent plot surfaces:
 
 from __future__ import annotations
 
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -33,6 +35,7 @@ from python_app.gui.controllers.sections import (
     build_radar_group,
     build_switch_group,
 )
+from python_app.gui.field_hud import FieldHudBar, OsdBanner
 from python_app.logging_setup import LOG_LEVELS
 
 
@@ -56,15 +59,31 @@ class AppWindowUiMixin:
         root = QWidget(self)
         self.setCentralWidget(root)
 
-        layout = QHBoxLayout(root)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(14)
+        root_vbox = QVBoxLayout(root)
+        root_vbox.setContentsMargins(10, 8, 10, 10)
+        root_vbox.setSpacing(8)
 
-        self._build_plot_area(layout, root)
+        self._field_hud_bar = FieldHudBar(root)
+        self._field_hud_bar.field_view_button.clicked.connect(lambda: self._toggle_field_view())
+        root_vbox.addWidget(self._field_hud_bar, stretch=0)
+
+        main_content = QWidget(root)
+        layout = QHBoxLayout(main_content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+
+        self._build_plot_area(layout, main_content)
         self._build_settings_toggle(layout)
-        self._build_settings_panel(layout, root)
+        self._build_settings_panel(layout, main_content)
 
-        self._toggle_settings_panel(visible=True)
+        root_vbox.addWidget(main_content, stretch=1)
+
+        self._osd_banner = OsdBanner(self._plot_stack)
+        self._field_view_shortcut = QShortcut(QKeySequence(Qt.Key.Key_F11), self)
+        self._field_view_shortcut.activated.connect(lambda: self._toggle_field_view())
+
+        # Start in Field View (clean fullscreen plot + HUD) by default
+        self._toggle_field_view(field_mode=True)
         self.resize(1650, 940)
 
     def _build_plot_area(self, root_layout: QHBoxLayout, root: QWidget) -> None:
@@ -267,6 +286,45 @@ class AppWindowUiMixin:
         else:
             self._settings_toggle_button.setText("<")
             self._settings_toggle_button.setToolTip("Show settings panel")
+        if hasattr(self, "_field_hud_bar"):
+            self._field_hud_bar.set_field_view_active(not visible)
+
+    def _toggle_field_view(self, *, field_mode: bool | None = None) -> None:
+        """Toggle clean Field View (hides engineering settings panel and toggle button)."""
+        if field_mode is None:
+            field_mode = self._settings_panel.isVisible()
+        self._toggle_settings_panel(visible=not field_mode)
+        if hasattr(self, "_settings_toggle_button"):
+            self._settings_toggle_button.setVisible(not field_mode)
+
+    def _show_osd(self, text: str, *, color: str = "#00e676", duration_ms: int = 1200) -> None:
+        """Show floating semi-transparent OSD notification over the plot area."""
+        banner = getattr(self, "_osd_banner", None)
+        if banner is not None:
+            banner.show_message(text, color=color, duration_ms=duration_ms)
+
+    def _update_field_hud(self) -> None:
+        """Refresh Field HUD telemetry badges from current AppWindow state."""
+        hud = getattr(self, "_field_hud_bar", None)
+        if hud is None:
+            return
+        is_running = hasattr(self, "_supervisor") and self._supervisor.is_running()
+        fps_hz = float(getattr(self, "_hud_fps_hz", 0.0)) if is_running else 0.0
+        hud.update_status(running=is_running, fps_hz=fps_hz)
+
+        depth_m = 14.0
+        if hasattr(self, "_gpr_max_depth_m"):
+            depth_m = float(self._gpr_max_depth_m.value())
+        elif hasattr(self, "_bscan_max_depth_m"):
+            depth_m = float(self._bscan_max_depth_m.value())
+        hud.update_depth(depth_m)
+
+        ref_sets = getattr(self, "_selected_preprocess_sets", {})
+        ref_active = bool(isinstance(ref_sets, dict) and ref_sets.get("s21_reference"))
+        hud.update_reference(active=ref_active)
+
+        peak_m = getattr(self, "_last_peak_depth_m", None)
+        hud.update_peak(peak_m)
 
     def _toggle_log_panel(self, *, visible: bool | None = None) -> None:
         """Toggle runtime log body visibility or force a specific state."""

@@ -358,6 +358,13 @@ class AppWindowPipelineMixin:
                 # Genuine data flowed: the pipeline is healthy, so reset the
                 # crash-storm budget (it only caps consecutive crash-restarts).
                 self._pipeline_restart_count = 0
+                now_s = time.monotonic()
+                prev_s = getattr(self, "_hud_last_frame_s", None)
+                if prev_s is not None and now_s > prev_s:
+                    inst_fps = 1.0 / (now_s - prev_s)
+                    old_fps = float(getattr(self, "_hud_fps_hz", 0.0))
+                    self._hud_fps_hz = inst_fps if old_fps <= 0.0 else (0.75 * old_fps + 0.25 * inst_fps)
+                self._hud_last_frame_s = now_s
                 render_started_ns = time.monotonic_ns()
                 self._draw_preferred_collection(result_latest=result_latest)
                 self._pipeline_metrics.record(
@@ -365,6 +372,9 @@ class AppWindowPipelineMixin:
                 )
             else:
                 self._draw_preferred_collection(result_latest=None)
+
+            if hasattr(self, "_update_field_hud"):
+                self._update_field_hud()
         except Exception as exc:  # noqa: BLE001
             self._handle_reader_poll_error(exc)
 

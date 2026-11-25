@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRectF
+from PyQt6.QtCore import QRectF, Qt
 import numpy as np
 import pyqtgraph as pg
 
@@ -48,6 +48,7 @@ class AppWindowGprPlotMixin:
         if self._gpr_region_centers_item is not None:
             self._gpr_region_centers_item.setData(x=[], y=[])
             self._gpr_region_centers_item.hide()
+        self._hide_gpr_peak_marker()
         self._gpr_plot.setTitle(self._gpr_plot_title())
 
     def _configure_gpr_plot_axes(self) -> None:
@@ -121,6 +122,52 @@ class AppWindowGprPlotMixin:
         self._gpr_region_centers_item.setZValue(30)
         self._gpr_region_centers_item.hide()
         plot.addItem(self._gpr_region_centers_item)
+
+        self._gpr_peak_line = pg.InfiniteLine(
+            pos=0.0,
+            angle=0,
+            movable=False,
+            pen=pg.mkPen("#ff9100", width=1.6, style=Qt.PenStyle.DashLine),
+            label="",
+            labelOpts={"position": 0.90, "color": "#ff9100", "fill": (10, 15, 29, 210)},
+        )
+        self._gpr_peak_line.setZValue(35)
+        self._gpr_peak_line.hide()
+        plot.addItem(self._gpr_peak_line)
+
+    def _hide_gpr_peak_marker(self) -> None:
+        """Hide peak reflection indicator line and reset cached peak depth."""
+        self._last_peak_depth_m = None
+        peak_line = getattr(self, "_gpr_peak_line", None)
+        if peak_line is not None:
+            peak_line.hide()
+
+    def _update_gpr_peak_marker(self, image: np.ndarray, y_axis: np.ndarray) -> None:
+        """Highlight strongest reflection boundary below the 0.2 m dead zone."""
+        peak_line = getattr(self, "_gpr_peak_line", None)
+        if peak_line is None:
+            return
+        try:
+            if image.ndim != 2 or image.size == 0 or y_axis.size == 0 or image.shape[0] != y_axis.size:
+                self._hide_gpr_peak_marker()
+                return
+            valid_mask = y_axis >= 0.2
+            if not np.any(valid_mask):
+                self._hide_gpr_peak_marker()
+                return
+            depth_profile = np.max(image[valid_mask, :], axis=1)
+            if depth_profile.size == 0:
+                self._hide_gpr_peak_marker()
+                return
+            peak_idx = int(np.argmax(depth_profile))
+            peak_depth = float(y_axis[valid_mask][peak_idx])
+            self._last_peak_depth_m = peak_depth
+            peak_line.setValue(peak_depth)
+            if hasattr(peak_line, "label") and peak_line.label is not None:
+                peak_line.label.setFormat(f"▲ PEAK: {peak_depth:.2f} m")
+            peak_line.show()
+        except Exception:  # noqa: BLE001
+            self._hide_gpr_peak_marker()
 
     def _clear_gpr_point_labels(self) -> None:
         """Remove dynamic point-score labels from GPR plot."""
@@ -252,6 +299,7 @@ class AppWindowGprPlotMixin:
             plot.setYRange(self._gpr_display_y_min(visible_z_min, visible_z_max), visible_z_max, padding=0.0)
 
             self._draw_gpr_geometry_markers()
+            self._update_gpr_peak_marker(image, y_axis)
 
             # Both gpr and legacy_gpr filter heatmap object markers by their own
             # threshold + visible X/Z window (legacy has the same controls), so the
@@ -525,6 +573,7 @@ class AppWindowGprPlotMixin:
 
             self._gpr_image_item.hide()
             self._draw_gpr_geometry_markers()
+            self._hide_gpr_peak_marker()
             self._gpr_region_centers_item.setData(x=[], y=[])
             self._gpr_region_centers_item.hide()
 

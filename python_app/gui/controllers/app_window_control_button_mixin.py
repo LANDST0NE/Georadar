@@ -53,28 +53,46 @@ class AppWindowControlButtonMixin:
             log_gpio_event("[GPIO] Кнопка 1 [СТАРТ/СТОП]: Остановка сбора данных")
             self._log("GPIO [СТАРТ/СТОП]: Остановка сбора данных.")
             self._stop_run()
+            if hasattr(self, "_show_osd"):
+                self._show_osd("■ SCANNING STOPPED", color="#ff5252")
         else:
             log_gpio_event("[GPIO] Кнопка 1 [СТАРТ/СТОП]: Запуск сбора данных")
             self._log("GPIO [СТАРТ/СТОП]: Запуск сбора данных.")
             self._start_run()
+            if hasattr(self, "_show_osd"):
+                self._show_osd("● SCANNING STARTED", color="#00e676")
+        if hasattr(self, "_update_field_hud"):
+            self._update_field_hud()
 
     def _on_gpio_reference(self) -> None:
         """Capture tmp reference from physical button strictly on Qt main thread."""
         log_gpio_event("[GPIO] Кнопка 2 [РЕФЕРЕНС]: Захват временного эталона (tmp reference)")
         self._log("GPIO [РЕФЕРЕНС]: Захват временного эталона (tmp reference).")
         self._capture_tmp_reference()
+        if hasattr(self, "_show_osd"):
+            self._show_osd("★ REFERENCE CAPTURED", color="#40c4ff")
+        if hasattr(self, "_update_field_hud"):
+            self._update_field_hud()
 
     def _on_gpio_depth_up(self) -> None:
         """Increase depth by 0.5 m strictly on Qt main thread."""
         new_depth = self._adjust_depth(0.5)
         log_gpio_event(f"[GPIO] Кнопка 3 [ГЛУБИНА +]: Новая глубина {new_depth:.2f} м")
         self._log(f"GPIO [ГЛУБИНА +]: Увеличение глубины до {new_depth:.2f} м.")
+        if hasattr(self, "_show_osd"):
+            self._show_osd(f"▲ DEPTH: {new_depth:.1f} m", color="#ffd740")
+        if hasattr(self, "_update_field_hud"):
+            self._update_field_hud()
 
     def _on_gpio_depth_down(self) -> None:
         """Decrease depth by 0.5 m strictly on Qt main thread."""
         new_depth = self._adjust_depth(-0.5)
         log_gpio_event(f"[GPIO] Кнопка 4 [ГЛУБИНА -]: Новая глубина {new_depth:.2f} м")
         self._log(f"GPIO [ГЛУБИНА -]: Уменьшение глубины до {new_depth:.2f} м.")
+        if hasattr(self, "_show_osd"):
+            self._show_osd(f"▼ DEPTH: {new_depth:.1f} m", color="#ffd740")
+        if hasattr(self, "_update_field_hud"):
+            self._update_field_hud()
 
     def _adjust_depth(self, delta_m: float) -> float:
         """Synchronously adjust sounding and visual depth by delta_m in [1.0, 50.0] meters."""
