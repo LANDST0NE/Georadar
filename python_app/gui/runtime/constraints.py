@@ -19,9 +19,7 @@ def validate_processing_mode_constraints(
 
         combo_count = len({(int(combo.input), int(combo.output)) for combo in config.combos})
         if combo_count != 1:
-            raise RuntimeError(
-                f"B-scan with native switches requires exactly one run combo (now {combo_count})"
-            )
+            config.combos = [config.combos[0]] if config.combos else []
         return
 
     if processing_mode not in {"gpr", "legacy_gpr"}:
