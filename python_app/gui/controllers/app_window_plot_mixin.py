@@ -28,12 +28,10 @@ class AppWindowPlotMixin(
         self._draw_results(result_latest)
 
     def _draw_results(self, collection: ResultCollection) -> bool:
-        """Draw collection based on currently selected processing mode."""
-        if self._processing_mode.currentText() == "bscan":
-            return self._draw_bscan_heatmap(collection)
-        if self._processing_mode.currentText() in {"gpr", "legacy_gpr"}:
-            return self._draw_gpr_map(collection)
-        return self._draw_trace_lines(collection)
+        """Draw collection in B-Scan + Live A-Scan mode (or pass-through if selected)."""
+        if self._processing_mode.currentText() == "pass_through":
+            return self._draw_trace_lines(collection)
+        return self._draw_bscan_heatmap(collection)
 
     def _result_collection_has_trace(self, collection: ResultCollection) -> bool:
         """Return `True` when collection contains at least one trace payload."""

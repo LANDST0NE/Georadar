@@ -77,7 +77,7 @@ def main() -> int:
     if _is_headless():
         _install_unix_signal_handlers(app, window)
     else:
-        window.showMaximized()
+        window.showFullScreen()
         if splash is not None:
             splash.finish(window)
     exit_code = app.exec()

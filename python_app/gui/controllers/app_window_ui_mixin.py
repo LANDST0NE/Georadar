@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QTextEdit,
     QVBoxLayout,
@@ -48,29 +49,28 @@ class AppWindowUiMixin:
     """
 
     def _build_ui(self) -> None:
-        """Build complete main-window layout.
-
-        High-level structure:
-        1. Left: plot stack (`B-scan` page + `trace magnitude/phase` page).
-        2. Middle: narrow toggle button to collapse/expand settings.
-        3. Right: scrollable settings panel + status/history + runtime log.
-        """
+        """Build compact fullscreen main-window layout for 800x480 / 1024x600."""
         self.setWindowTitle("Radar System Control")
+        self.setMinimumSize(0, 0)
         root = QWidget(self)
+        root.setMinimumWidth(0)
+        root.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.setCentralWidget(root)
 
         root_vbox = QVBoxLayout(root)
-        root_vbox.setContentsMargins(10, 8, 10, 10)
-        root_vbox.setSpacing(8)
+        root_vbox.setContentsMargins(4, 4, 4, 4)
+        root_vbox.setSpacing(4)
 
         self._field_hud_bar = FieldHudBar(root)
         self._field_hud_bar.field_view_button.clicked.connect(lambda: self._toggle_field_view())
         root_vbox.addWidget(self._field_hud_bar, stretch=0)
 
         main_content = QWidget(root)
+        main_content.setMinimumWidth(0)
+        main_content.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         layout = QHBoxLayout(main_content)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(6)
 
         self._build_plot_area(layout, main_content)
         self._build_settings_toggle(layout)
@@ -82,22 +82,20 @@ class AppWindowUiMixin:
         self._field_view_shortcut = QShortcut(QKeySequence(Qt.Key.Key_F11), self)
         self._field_view_shortcut.activated.connect(lambda: self._toggle_field_view())
 
-        # Start in Field View (clean fullscreen plot + HUD) by default
+        # Start in Field View (clean fullscreen B-Scan + Live A-Scan + HUD) by default
         self._toggle_field_view(field_mode=True)
-        self.resize(1650, 940)
 
     def _build_plot_area(self, root_layout: QHBoxLayout, root: QWidget) -> None:
-        """Build left plot area with stacked B-scan and trace pages."""
-        # Plot stack holds mutually exclusive visualization surfaces.
-        # We create both upfront and only switch active page at runtime.
+        """Build left plot area with Split-Screen B-Scan + Live A-Scan."""
         self._plot_stack = QStackedWidget(root)
+        self._plot_stack.setMinimumWidth(0)
+        self._plot_stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self._build_bscan_plot_page()
-        self._build_gpr_plot_page()
         self._build_trace_plot_page()
 
-        # Default view on startup is pass-through traces.
-        self._plot_stack.setCurrentWidget(self._trace_plots_container)
-        root_layout.addWidget(self._plot_stack, stretch=11)
+        # Default view on startup is Split-Screen B-Scan + Live A-Scan
+        self._plot_stack.setCurrentWidget(self._bscan_split_container)
+        root_layout.addWidget(self._plot_stack, stretch=1)
 
     @staticmethod
     def _create_plot_widget(*, background: str) -> pg.PlotWidget:
@@ -105,12 +103,28 @@ class AppWindowUiMixin:
         return pg.PlotWidget(background=background, enableMenu=False)
 
     def _build_bscan_plot_page(self) -> None:
-        """Create B-scan page in plot stack."""
-        # B-scan surface: one PlotWidget used as canvas for ImageItem heatmap.
+        """Create Split-Screen B-Scan (70%) + Live A-Scan (30%) page."""
+        self._bscan_split_container = QWidget()
+        self._bscan_split_container.setMinimumWidth(0)
+        self._bscan_split_container.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+
+        split_layout = QHBoxLayout(self._bscan_split_container)
+        split_layout.setContentsMargins(0, 0, 0, 0)
+        split_layout.setSpacing(4)
+
         self._bscan_plot = self._create_plot_widget(background="#0f141c")
+        self._bscan_plot.setMinimumWidth(0)
         self._bscan_plot.showGrid(x=True, y=True, alpha=0.2)
         self._configure_bscan_plot_axes()
-        self._plot_stack.addWidget(self._bscan_plot)
+        split_layout.addWidget(self._bscan_plot, stretch=7)
+
+        self._bscan_ascan_plot = self._create_plot_widget(background="#0f141c")
+        self._bscan_ascan_plot.setMinimumWidth(0)
+        self._bscan_ascan_plot.showGrid(x=True, y=True, alpha=0.2)
+        self._configure_bscan_ascan_axes()
+        split_layout.addWidget(self._bscan_ascan_plot, stretch=3)
+
+        self._plot_stack.addWidget(self._bscan_split_container)
 
     def _build_trace_plot_page(self) -> None:
         """Create pass-through page with magnitude and phase plots."""
@@ -179,12 +193,13 @@ class AppWindowUiMixin:
         root_layout.addWidget(self._settings_toggle_button, stretch=0)
 
     def _build_settings_panel(self, root_layout: QHBoxLayout, root: QWidget) -> None:
-        """Build right settings panel with controls, history summary, and log."""
+        """Build compact ~260px right settings panel inside QScrollArea."""
         self._settings_panel = QWidget(root)
-        self._settings_panel.setMinimumWidth(610)
+        self._settings_panel.setFixedWidth(260)
+        self._settings_panel.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
         right_layout = QVBoxLayout(self._settings_panel)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.setSpacing(10)
+        right_layout.setSpacing(6)
 
         # Build log early so `_show_error()` can append text even during
         # subsequent group construction if something fails.
@@ -324,10 +339,8 @@ class AppWindowUiMixin:
         fps_hz = float(getattr(self, "_hud_fps_hz", 0.0)) if is_running else 0.0
         hud.update_status(running=is_running, fps_hz=fps_hz)
 
-        depth_m = 14.0
-        if hasattr(self, "_gpr_max_depth_m"):
-            depth_m = float(self._gpr_max_depth_m.value())
-        elif hasattr(self, "_bscan_max_depth_m"):
+        depth_m = 3.0
+        if hasattr(self, "_bscan_max_depth_m"):
             depth_m = float(self._bscan_max_depth_m.value())
         hud.update_depth(depth_m)
 
@@ -337,12 +350,6 @@ class AppWindowUiMixin:
 
         peak_m = getattr(self, "_last_peak_depth_m", None)
         hud.update_peak(peak_m)
-
-        snr_db = getattr(self, "_last_snr_db", None)
-        hud.update_snr(snr_db)
-
-        top_target = getattr(self, "_last_top_target_depth_m", None)
-        hud.update_target(top_target)
 
     def _toggle_log_panel(self, *, visible: bool | None = None) -> None:
         """Toggle runtime log body visibility or force a specific state."""
@@ -358,19 +365,11 @@ class AppWindowUiMixin:
             self._log_toggle_button.setToolTip("Show runtime log entries")
 
     def _set_plot_mode(self, mode: str) -> None:
-        """Switch visible plot page according to processing mode.
-
-        `bscan`   -> show `self._bscan_plot`
-        `gpr` and `legacy_gpr` -> show `self._gpr_plot`
-        otherwise -> show `self._trace_plots_container`
-        """
-        if mode == "bscan":
-            self._plot_stack.setCurrentWidget(self._bscan_plot)
+        """Switch visible plot page (B-Scan + Live A-Scan is primary)."""
+        if mode == "pass_through":
+            self._plot_stack.setCurrentWidget(self._trace_plots_container)
             return
-        if mode in {"gpr", "legacy_gpr"}:
-            self._plot_stack.setCurrentWidget(self._gpr_split_container)
-            return
-        self._plot_stack.setCurrentWidget(self._trace_plots_container)
+        self._plot_stack.setCurrentWidget(self._bscan_split_container)
 
     @staticmethod
     def _set_combo_current_text(combo: QComboBox, value: str) -> None:

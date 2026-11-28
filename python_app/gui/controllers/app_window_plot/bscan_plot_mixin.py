@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections import deque
 
-from PyQt6.QtCore import QRectF
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QFont
 import numpy as np
 import pyqtgraph as pg
 
@@ -180,19 +181,236 @@ class AppWindowBscanPlotMixin:
         return self._draw_bscan_heatmap_from_history()
 
     def _configure_bscan_plot_axes(self) -> None:
-        """Apply persistent B-scan plot axis labels and base view settings."""
+        """Apply compact persistent B-scan plot axis labels and view settings for 800x480."""
         plot = self._bscan_plot
         plot_item = plot.getPlotItem()
         plot_item.showAxis("left", show=True)
         plot_item.showAxis("bottom", show=True)
-        plot.setLabel("bottom", "Sweep #")
+        plot_item.setContentsMargins(2, 2, 4, 2)
+        tick_font = QFont("sans-serif", 8)
+        for axis_name in ("left", "bottom"):
+            axis = plot_item.getAxis(axis_name)
+            axis.setTickFont(tick_font)
+            axis.setStyle(tickTextOffset=3)
+        plot_item.getAxis("left").setWidth(36)
+        plot_item.getAxis("bottom").setHeight(24)
+        plot.setLabel("bottom", "Sweeps")
         plot.setLabel("left", "Range", units="m")
         view_box = plot.getViewBox()
         view_box.invertY(False)
         view_box.enableAutoRange(x=False, y=False)
+        self._disable_bscan_plot_interaction(plot, view_box)
+
+    def _configure_bscan_ascan_axes(self) -> None:
+        """Configure compact Live A-Scan plot axes synchronized with B-Scan."""
+        ascan = getattr(self, "_bscan_ascan_plot", None)
+        if ascan is None:
+            return
+        plot_item = ascan.getPlotItem()
+        plot_item.showAxis("left", show=True)
+        plot_item.showAxis("bottom", show=True)
+        plot_item.setContentsMargins(2, 2, 6, 2)
+        plot_item.setClipToView(True)
+        tick_font = QFont("sans-serif", 8)
+        for axis_name in ("left", "bottom"):
+            axis = plot_item.getAxis(axis_name)
+            axis.setTickFont(tick_font)
+            axis.setStyle(tickTextOffset=3)
+        plot_item.getAxis("left").setWidth(32)
+        plot_item.getAxis("bottom").setHeight(24)
+        ascan.setLabel("bottom", "Amplitude")
+        ascan.setLabel("left", "Range", units="m")
+        ascan.setTitle("Live A-Scan", size="9pt")
+        view_box = ascan.getViewBox()
+        view_box.invertY(False)
+        view_box.enableAutoRange(x=False, y=False)
+        self._disable_bscan_plot_interaction(ascan, view_box)
+
+    @staticmethod
+    def _disable_bscan_plot_interaction(plot: pg.PlotWidget, view_box: pg.ViewBox) -> None:
+        """Disable mouse pan/zoom on field B-Scan/A-Scan plots."""
+        for target, method in ((plot, "setMouseEnabled"), (view_box, "setMouseEnabled")):
+            fn = getattr(target, method, None)
+            if fn is not None:
+                fn(x=False, y=False)
+        for target, method in ((plot, "setMenuEnabled"), (view_box, "setMenuEnabled")):
+            fn = getattr(target, method, None)
+            if fn is not None:
+                fn(False)
+        hide_btns = getattr(plot.getPlotItem(), "hideButtons", None)
+        if hide_btns is not None:
+            hide_btns()
+
+    def _ensure_bscan_plot_items(self) -> None:
+        """Create persistent B-Scan and Live A-Scan plot items once."""
+        if getattr(self, "_bscan_image_item", None) is None:
+            self._configure_bscan_plot_axes()
+            self._bscan_image_item = pg.ImageItem(axisOrder="row-major")
+            self._bscan_image_item.setZValue(0)
+            self._bscan_image_item.hide()
+            self._bscan_plot.addItem(self._bscan_image_item)
+
+            self._bscan_dead_zone = pg.LinearRegionItem(
+                values=(0.0, 0.2),
+                orientation="horizontal",
+                movable=False,
+                brush=pg.mkBrush(255, 82, 82, 28),
+                pen=pg.mkPen(None),
+            )
+            self._bscan_dead_zone.setZValue(2)
+            self._bscan_plot.addItem(self._bscan_dead_zone)
+
+            self._bscan_peak_line = pg.InfiniteLine(
+                pos=0.0,
+                angle=0,
+                movable=False,
+                pen=pg.mkPen("#ff9100", width=1.5, style=Qt.PenStyle.DashLine),
+                label="",
+                labelOpts={"position": 0.88, "color": "#ff9100", "fill": (10, 15, 29, 210)},
+            )
+            self._bscan_peak_line.setZValue(20)
+            self._bscan_peak_line.hide()
+            self._bscan_plot.addItem(self._bscan_peak_line)
+
+        ascan = getattr(self, "_bscan_ascan_plot", None)
+        if ascan is not None and getattr(self, "_bscan_ascan_curve", None) is None:
+            self._configure_bscan_ascan_axes()
+            self._bscan_ascan_dead_zone = pg.LinearRegionItem(
+                values=(0.0, 0.2),
+                orientation="horizontal",
+                movable=False,
+                brush=pg.mkBrush(255, 82, 82, 28),
+                pen=pg.mkPen(None),
+            )
+            self._bscan_ascan_dead_zone.setZValue(2)
+            ascan.addItem(self._bscan_ascan_dead_zone)
+
+            self._bscan_ascan_curve = pg.PlotDataItem(
+                pen=pg.mkPen("#38bdf8", width=2.0),
+                fillLevel=0.0,
+                brush=pg.mkBrush(56, 189, 248, 50),
+            )
+            self._bscan_ascan_curve.setZValue(10)
+            ascan.addItem(self._bscan_ascan_curve)
+
+            self._bscan_ascan_peak_line = pg.InfiniteLine(
+                pos=0.0,
+                angle=0,
+                movable=False,
+                pen=pg.mkPen("#ff9100", width=1.5, style=Qt.PenStyle.DashLine),
+            )
+            self._bscan_ascan_peak_line.setZValue(20)
+            self._bscan_ascan_peak_line.hide()
+            ascan.addItem(self._bscan_ascan_peak_line)
+
+            self._bscan_ascan_peak_dot = pg.ScatterPlotItem(
+                size=9,
+                brush=pg.mkBrush("#ff9100"),
+                pen=pg.mkPen("#ffffff", width=1.2),
+            )
+            self._bscan_ascan_peak_dot.setZValue(25)
+            self._bscan_ascan_peak_dot.hide()
+            ascan.addItem(self._bscan_ascan_peak_dot)
+
+    def _apply_bscan_depth_range(self, max_depth_m: float | None = None) -> None:
+        """Apply Y-axis depth range [0.0, max_depth_m] to both B-Scan and Live A-Scan immediately."""
+        if max_depth_m is None:
+            max_depth_m = float(self._bscan_max_depth_m.value()) if hasattr(self, "_bscan_max_depth_m") else 3.0
+        target_depth = max(0.5, min(20.0, float(max_depth_m)))
+        if hasattr(self, "_bscan_plot"):
+            self._bscan_plot.setYRange(0.0, target_depth, padding=0.0)
+        ascan = getattr(self, "_bscan_ascan_plot", None)
+        if ascan is not None:
+            ascan.setYRange(0.0, target_depth, padding=0.0)
+
+    def _hide_bscan_peak_and_ascan(self) -> None:
+        """Hide B-Scan/A-Scan peak markers and clear Live A-Scan curve."""
+        self._last_peak_depth_m = None
+        for attr in ("_bscan_peak_line", "_bscan_ascan_peak_line"):
+            item = getattr(self, attr, None)
+            if item is not None:
+                item.hide()
+        dot = getattr(self, "_bscan_ascan_peak_dot", None)
+        if dot is not None:
+            dot.setData(x=[], y=[])
+            dot.hide()
+        curve = getattr(self, "_bscan_ascan_curve", None)
+        if curve is not None:
+            curve.setData(x=[], y=[])
+
+    def _update_bscan_live_ascan(
+        self,
+        latest_trace: np.ndarray,
+        depth_axis: np.ndarray,
+        axis_mode: str,
+        max_depth_m: float,
+    ) -> None:
+        """Update Live A-Scan curve and peak indicator below 0.2 m dead zone."""
+        try:
+            if latest_trace.size == 0 or depth_axis.size == 0 or latest_trace.size != depth_axis.size:
+                self._hide_bscan_peak_and_ascan()
+                return
+
+            clean_trace = np.where(np.isfinite(latest_trace), latest_trace, 0.0)
+            clean_depth = np.where(np.isfinite(depth_axis), depth_axis, 0.0)
+            amp_for_peak = np.abs(clean_trace) if axis_mode in {"real", "phase"} else clean_trace
+
+            curve = getattr(self, "_bscan_ascan_curve", None)
+            ascan = getattr(self, "_bscan_ascan_plot", None)
+            if curve is not None and ascan is not None:
+                curve.setData(x=clean_trace, y=clean_depth)
+                x_lo = float(np.min(clean_trace)) if axis_mode in {"real", "phase"} else 0.0
+                x_hi = float(np.max(clean_trace))
+                if axis_mode in {"real", "phase"}:
+                    max_abs = max(abs(x_lo), abs(x_hi), 1e-3)
+                    ascan.setXRange(-max_abs * 1.1, max_abs * 1.1, padding=0.0)
+                else:
+                    ascan.setXRange(0.0, max(x_hi * 1.1, 1e-3), padding=0.0)
+
+            valid_mask = (clean_depth >= 0.2) & (clean_depth <= max_depth_m)
+            if not np.any(valid_mask):
+                self._last_peak_depth_m = None
+                for attr in ("_bscan_peak_line", "_bscan_ascan_peak_line"):
+                    item = getattr(self, attr, None)
+                    if item is not None:
+                        item.hide()
+                dot = getattr(self, "_bscan_ascan_peak_dot", None)
+                if dot is not None:
+                    dot.hide()
+                return
+
+            valid_depths = clean_depth[valid_mask]
+            valid_amps = amp_for_peak[valid_mask]
+            peak_idx = int(np.argmax(valid_amps))
+            peak_depth = float(valid_depths[peak_idx])
+            peak_x = float(clean_trace[valid_mask][peak_idx])
+            self._last_peak_depth_m = peak_depth
+
+            bscan_line = getattr(self, "_bscan_peak_line", None)
+            if bscan_line is not None:
+                bscan_line.setValue(peak_depth)
+                if hasattr(bscan_line, "label") and bscan_line.label is not None:
+                    bscan_line.label.setFormat(f"▲ PEAK: {peak_depth:.2f}m")
+                bscan_line.show()
+
+            ascan_line = getattr(self, "_bscan_ascan_peak_line", None)
+            if ascan_line is not None:
+                ascan_line.setValue(peak_depth)
+                ascan_line.show()
+
+            dot = getattr(self, "_bscan_ascan_peak_dot", None)
+            if dot is not None:
+                dot.setData(x=[peak_x], y=[peak_depth])
+                dot.show()
+        except Exception:  # noqa: BLE001
+            self._hide_bscan_peak_and_ascan()
 
     def _draw_bscan_heatmap_from_history(self) -> bool:
-        """Render B-scan heatmap from currently cached history arrays."""
+        """Render B-scan heatmap and synchronized Live A-Scan from cached history."""
+        self._ensure_bscan_plot_items()
+        target_depth = float(self._bscan_max_depth_m.value()) if hasattr(self, "_bscan_max_depth_m") else 3.0
+        self._apply_bscan_depth_range(target_depth)
+
         display_key = self._pick_bscan_display_key()
         if display_key is None:
             return False
@@ -217,23 +435,23 @@ class AppWindowBscanPlotMixin:
         x_min = 0.5
         x_max = x_min + sweep_width
 
-        image_item = pg.ImageItem(axisOrder="row-major")
+        axis_mode = self._bscan_axis.currentText()
+        image_item = self._bscan_image_item
         image_item.setImage(sweeps.T, autoLevels=False)
         image_item.setRect(QRectF(x_min, depth_min, sweep_width, depth_span))
-
-        axis_mode = self._bscan_axis.currentText()
         image_item.setLookupTable(self._bscan_lookup_table(axis_mode))
         image_item.setLevels(self._bscan_levels(sweeps, axis_mode))
+        image_item.show()
 
-        self._bscan_plot.clear()
-        self._configure_bscan_plot_axes()
-        self._bscan_plot.addItem(image_item)
         self._bscan_plot.setXRange(x_min, x_max, padding=0.02)
-        self._bscan_plot.setYRange(depth_min, depth_max, padding=0.02)
-        bscan_channel = "S21"
+        self._apply_bscan_depth_range(target_depth)
         self._bscan_plot.setTitle(
-            f"B-scan {bscan_channel} in{display_key[0]}/out{display_key[1]} | sweeps={sweep_count}"
+            f"B-Scan in{display_key[0]}/out{display_key[1]} | sweeps={sweep_count}",
+            size="9pt",
         )
+
+        # Update synchronized Live A-Scan from the latest sweep
+        self._update_bscan_live_ascan(sweeps[-1], depth_axis, axis_mode, target_depth)
         return True
 
     def _sync_bscan_history_from_results(self) -> None:
@@ -350,6 +568,10 @@ class AppWindowBscanPlotMixin:
         self._bscan_history_by_combo.clear()
         self._bscan_depth_axis_by_combo.clear()
         self._bscan_render_signature = None
+        image_item = getattr(self, "_bscan_image_item", None)
+        if image_item is not None:
+            image_item.hide()
+        self._hide_bscan_peak_and_ascan()
 
     def _advance_bscan_floor_to_cpp_window(self) -> None:
         """Clamp B-scan source history to C++ available replay window."""

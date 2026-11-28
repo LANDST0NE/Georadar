@@ -69,8 +69,8 @@ def build_processing_group(owner) -> QGroupBox:
     legacy_gpr_defaults = processing_defaults.legacy_gpr
 
     owner._processing_mode = QComboBox()
-    owner._processing_mode.addItems(["pass_through", "bscan", "gpr", "legacy_gpr"])
-    owner._set_combo_current_text(owner._processing_mode, processing_defaults.selected_mode)
+    owner._processing_mode.addItems(["bscan"])
+    owner._set_combo_current_text(owner._processing_mode, "bscan")
 
     owner._processing_mode_pages = QStackedWidget(group)
     owner._processing_mode_pages.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
@@ -135,9 +135,9 @@ def build_processing_group(owner) -> QGroupBox:
 
     owner._bscan_max_depth_m = QDoubleSpinBox()
     owner._bscan_max_depth_m.setDecimals(1)
-    owner._bscan_max_depth_m.setRange(0.1, 20.0)
-    owner._bscan_max_depth_m.setSingleStep(0.1)
-    owner._bscan_max_depth_m.setValue(float(bscan_defaults.max_depth_m))
+    owner._bscan_max_depth_m.setRange(0.5, 20.0)
+    owner._bscan_max_depth_m.setSingleStep(0.5)
+    owner._bscan_max_depth_m.setValue(max(0.5, min(20.0, float(bscan_defaults.max_depth_m))))
 
     owner._bscan_gain = QDoubleSpinBox()
     owner._bscan_gain.setDecimals(1)
@@ -568,9 +568,9 @@ def build_processing_group(owner) -> QGroupBox:
     owner._pass_through_fixed_y_enabled.toggled.connect(owner._on_processing_live_settings_changed)
     owner._pass_through_y_min_db.valueChanged.connect(owner._on_processing_live_settings_changed)
     owner._pass_through_y_max_db.valueChanged.connect(owner._on_processing_live_settings_changed)
-    form.addRow("Mode", owner._processing_mode)
+    owner._processing_mode.setVisible(False)
+    owner._gpr_common_page.setVisible(False)
     form.addRow(owner._processing_mode_pages)
-    form.addRow(owner._gpr_common_page)
 
     owner._bscan_axis.currentTextChanged.connect(owner._on_processing_live_settings_changed)
     owner._bscan_cut_m.valueChanged.connect(owner._on_processing_live_settings_changed)

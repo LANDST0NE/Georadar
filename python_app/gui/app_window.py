@@ -338,7 +338,8 @@ class AppWindow(
         self._log(f"Active config profile: {self._active_profile_path}")
         self._refresh_preprocess_summary_labels()
         self._apply_initial_radar_limits()
-        self._on_processing_mode_changed(self._processing_mode.currentText())
+        self._set_combo_current_text(self._processing_mode, "bscan")
+        self._on_processing_mode_changed("bscan")
         self._write_live_processing_config()
         # Defer the log sink wiring until the runtime log widget exists.
         self._pipeline_metrics.set_log_sink(self._log)

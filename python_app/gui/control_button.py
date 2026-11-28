@@ -1,14 +1,17 @@
 """Physical GPIO buttons watcher for Raspberry Pi 5 using gpiozero.
 
-Watches 4 tactile buttons connected to dedicated GND pins (active-low, internal pull-up):
-- Button 1 (START / STOP toggle): BCM 5  (Physical Pin 29) + GND (Physical Pin 30)
-- Button 2 (REFERENCE):           BCM 13 (Physical Pin 33) + GND (Physical Pin 34)
-- Button 3 (DEPTH +):             BCM 21 (Physical Pin 40) + GND (Physical Pin 39)
-- Button 4 (DEPTH -):             BCM 20 (Physical Pin 38) + GND (Physical Pin 25)
+Watches 3 tactile buttons connected to dedicated GND pins (active-low, internal pull-up):
+- Button 1: BCM 5  (Physical Pin 29) + GND (Physical Pin 30)
+  * Short (< 0.8s): Start / Stop scanning
+  * Long  (>= 0.8s): Capture Reference
+- Button 2: BCM 13 (Physical Pin 33) + GND (Physical Pin 34)
+  * Short (< 0.8s): Depth +0.5 m
+  * Long  (>= 0.8s): Save Snapshot
+- Button 3: BCM 21 (Physical Pin 40) + GND (Physical Pin 39)
+  * Short (< 0.8s): Depth -0.5 m
+  * Long  (>= 0.8s): Toggle Field View
 
-Supports both short-press (on release if not held) and long-press (hold_time=0.8 s):
-- Short press: Start/Stop, Reference, Depth+, Depth-
-- Long press:  Save Snapshot, Cycle Palette, Toggle GPR/B-Scan, Toggle Field View
+(GPIO 20 is disabled and unused.)
 
 Button events emit Qt signals to execute actions strictly on the GUI main thread.
 All events are logged to the console and /home/callisto/Documents/radar_system/autostart.log.
@@ -42,27 +45,24 @@ def log_gpio_event(message: str) -> None:
 
 
 class GpioButtonsWatcher(QObject):
-    """Monitor 4 physical push-buttons on Raspberry Pi 5 using gpiozero."""
+    """Monitor 3 physical push-buttons on Raspberry Pi 5 using gpiozero."""
 
     # Short-press signals
     toggle_start_stop_pressed = pyqtSignal()
-    reference_pressed = pyqtSignal()
     depth_up_pressed = pyqtSignal()
     depth_down_pressed = pyqtSignal()
 
     # Long-press signals (hold_time = 0.8 s)
+    reference_held = pyqtSignal()
     save_snapshot_held = pyqtSignal()
-    cycle_palette_held = pyqtSignal()
-    toggle_mode_held = pyqtSignal()
     toggle_field_view_held = pyqtSignal()
 
     failed = pyqtSignal(str)
 
-    # Pin assignment (BCM numbers — DO NOT MODIFY):
-    PIN_START_STOP = 5   # BCM 5  -> Pin 29 (GND Pin 30)
-    PIN_REFERENCE = 13   # BCM 13 -> Pin 33 (GND Pin 34)
-    PIN_DEPTH_UP = 21    # BCM 21 -> Pin 40 (GND Pin 39)
-    PIN_DEPTH_DOWN = 20  # BCM 20 -> Pin 38 (GND Pin 25)
+    # Pin assignment (BCM numbers — 3 buttons only, GPIO 20 unused):
+    PIN_BTN1 = 5   # BCM 5  -> Pin 29 (GND Pin 30): Short=Start/Stop, Long=Reference
+    PIN_BTN2 = 13  # BCM 13 -> Pin 33 (GND Pin 34): Short=Depth+,     Long=Save Snapshot
+    PIN_BTN3 = 21  # BCM 21 -> Pin 40 (GND Pin 39): Short=Depth-,     Long=Field View
 
     # Debounce time: 30 ms (0.03 s)
     BOUNCE_TIME_S = 0.03
@@ -95,7 +95,7 @@ class GpioButtonsWatcher(QObject):
         button.when_released = _on_released
 
     def start(self) -> None:
-        """Initialize gpiozero buttons with pull_up=True, bounce_time=0.03, hold_time=0.8."""
+        """Initialize 3 gpiozero buttons with pull_up=True, bounce_time=0.03, hold_time=0.8."""
         if self._is_active:
             return
 
@@ -107,29 +107,19 @@ class GpioButtonsWatcher(QObject):
             return
 
         try:
-            btn_start_stop = Button(
-                self.PIN_START_STOP, pull_up=True, bounce_time=self.BOUNCE_TIME_S, hold_time=self.HOLD_TIME_S
-            )
-            btn_ref = Button(
-                self.PIN_REFERENCE, pull_up=True, bounce_time=self.BOUNCE_TIME_S, hold_time=self.HOLD_TIME_S
-            )
-            btn_depth_up = Button(
-                self.PIN_DEPTH_UP, pull_up=True, bounce_time=self.BOUNCE_TIME_S, hold_time=self.HOLD_TIME_S
-            )
-            btn_depth_down = Button(
-                self.PIN_DEPTH_DOWN, pull_up=True, bounce_time=self.BOUNCE_TIME_S, hold_time=self.HOLD_TIME_S
-            )
+            btn1 = Button(self.PIN_BTN1, pull_up=True, bounce_time=self.BOUNCE_TIME_S, hold_time=self.HOLD_TIME_S)
+            btn2 = Button(self.PIN_BTN2, pull_up=True, bounce_time=self.BOUNCE_TIME_S, hold_time=self.HOLD_TIME_S)
+            btn3 = Button(self.PIN_BTN3, pull_up=True, bounce_time=self.BOUNCE_TIME_S, hold_time=self.HOLD_TIME_S)
 
-            self._bind_short_and_long(btn_start_stop, self.toggle_start_stop_pressed, self.save_snapshot_held)
-            self._bind_short_and_long(btn_ref, self.reference_pressed, self.cycle_palette_held)
-            self._bind_short_and_long(btn_depth_up, self.depth_up_pressed, self.toggle_mode_held)
-            self._bind_short_and_long(btn_depth_down, self.depth_down_pressed, self.toggle_field_view_held)
+            self._bind_short_and_long(btn1, self.toggle_start_stop_pressed, self.reference_held)
+            self._bind_short_and_long(btn2, self.depth_up_pressed, self.save_snapshot_held)
+            self._bind_short_and_long(btn3, self.depth_down_pressed, self.toggle_field_view_held)
 
-            self._buttons = [btn_start_stop, btn_ref, btn_depth_up, btn_depth_down]
+            self._buttons = [btn1, btn2, btn3]
             self._is_active = True
             log_gpio_event(
-                "[GPIO] Сервис 4 физических кнопок запущен (Short + Long-Press 0.8s): "
-                "СТАРТ/СТОП=GPIO5, РЕФЕРЕНС=GPIO13, ГЛУБИНА+=GPIO21, ГЛУБИНА-=GPIO20 "
+                "[GPIO] Сервис 3 физических кнопок запущен (Short + Long-Press 0.8s): "
+                f"BTN1=GPIO{self.PIN_BTN1}, BTN2=GPIO{self.PIN_BTN2}, BTN3=GPIO{self.PIN_BTN3} "
                 f"(bounce={int(self.BOUNCE_TIME_S * 1000)} мс)"
             )
         except Exception as exc:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+import os
 from pathlib import Path
 import time
 
@@ -38,19 +40,27 @@ class AppWindowSnapshotMixin:
         """Return companion config-profile path for one VNA-history JSON export batch."""
         return output_dir / "config_profile.json"
 
-    def _save_snapshot(self) -> None:
-        """Save the last-N runtime measurements as a numpy snapshot (the "Save Dataset" button)."""
+    @staticmethod
+    def _generate_unique_snapshot_name() -> str:
+        """Generate millisecond-precision unique snapshot name."""
+        now = datetime.now()
+        return f"snapshot_{now.strftime('%Y%m%d_%H%M%S')}_{now.microsecond // 1000:03d}"
+
+    def _save_snapshot(self) -> str | None:
+        """Save the last-N runtime measurements as a unique timestamped numpy snapshot."""
         self._drain_runtime_rings_for_snapshot()
 
         if not self._raw_history and not self._pre_history and not self._result_history:
             self._show_error("No runtime data is available for save", details=self._runtime_history_details())
-            return
+            return None
 
-        self._write_snapshot_dataset(
+        unique_name = self._generate_unique_snapshot_name()
+        return self._write_snapshot_dataset(
             list(self._raw_history),
             list(self._pre_history),
             list(self._result_history),
             int(self._save_count.value()),
+            snapshot_name_override=unique_name,
         )
 
     def _snapshot_destination_dir(self) -> Path:
@@ -72,7 +82,9 @@ class AppWindowSnapshotMixin:
         preprocessed_history: list,
         result_history: list,
         last_n: int,
-    ) -> None:
+        *,
+        snapshot_name_override: str | None = None,
+    ) -> str | None:
         """Save the given aligned histories as a numpy snapshot + adjacent config profile.
 
         Shared by the manual "Save Dataset" button (which passes the runtime history)
@@ -81,7 +93,8 @@ class AppWindowSnapshotMixin:
         """
         try:
             output_root = Path(self._save_path_input.text().strip()).expanduser()
-            snapshot_name = self._save_name_input.text().strip()
+            os.makedirs(output_root, exist_ok=True)
+            snapshot_name = snapshot_name_override or self._generate_unique_snapshot_name()
             snapshot_dir, summary = self._store.save_runtime_snapshot_numpy(
                 output_root,
                 snapshot_name,
@@ -103,7 +116,7 @@ class AppWindowSnapshotMixin:
                         f"{self._exception_details(exc)}"
                     ),
                 )
-                return
+                return snapshot_dir.name
             self._log(
                 f"Saved numpy snapshot: {snapshot_dir} "
                 f"(raw={summary.get('raw_count', 0)}, "
@@ -118,8 +131,10 @@ class AppWindowSnapshotMixin:
                 f"requested_last_n={last_n}, "
                 f"config_profile={config_profile_path})"
             )
+            return snapshot_name
         except Exception as exc:  # noqa: BLE001
             self._show_exception("Failed to save snapshot", exc)
+            return None
 
     def _save_vna_history_json(self) -> None:
         """Save one VNA-history JSON per available combo in runtime history."""
