@@ -12,6 +12,8 @@ Supports 3 physical push-buttons (active-low with internal pull-up and dedicated
   * Long  (>= 0.8s): Toggle Field View
 
 All actions and widget updates execute strictly on the Qt GUI main thread.
+OSD banners for Start/Stop, Reference, Depth, and Save are emitted centrally from
+the core AppWindow action methods so both mouse/touch and GPIO buttons behave identically.
 """
 
 from __future__ import annotations
@@ -57,65 +59,37 @@ class AppWindowControlButtonMixin:
             log_gpio_event("[GPIO] Кнопка 1 [СТАРТ/СТОП]: Остановка сканирования")
             self._log("GPIO [СТАРТ/СТОП]: Остановка сканирования.")
             self._stop_run()
-            if hasattr(self, "_show_osd"):
-                self._show_osd("■ STOPPED", color="#ff5252")
         else:
             log_gpio_event("[GPIO] Кнопка 1 [СТАРТ/СТОП]: Запуск сканирования")
             self._log("GPIO [СТАРТ/СТОП]: Запуск сканирования.")
             self._start_run()
-            if hasattr(self, "_show_osd"):
-                self._show_osd("● SCANNING", color="#00e676")
-        if hasattr(self, "_update_field_hud"):
-            self._update_field_hud()
 
     def _on_gpio_reference_held(self) -> None:
         """Long-press Button 1: capture tmp reference strictly on Qt main thread."""
         log_gpio_event("[GPIO] Удержание Кнопка 1 [РЕФЕРЕНС]: Захват временного эталона")
         self._log("GPIO [LONG-PRESS 1]: Захват временного эталона (tmp reference).")
         self._capture_tmp_reference()
-        if hasattr(self, "_show_osd"):
-            self._show_osd("★ REFERENCE CAPTURED", color="#40c4ff")
-        if hasattr(self, "_update_field_hud"):
-            self._update_field_hud()
 
     def _on_gpio_depth_up(self) -> None:
         """Short-press Button 2: increase B-Scan + A-Scan depth by 0.5 m."""
         new_depth = self._adjust_depth(0.5)
         log_gpio_event(f"[GPIO] Кнопка 2 [ГЛУБИНА +]: Новая глубина {new_depth:.1f} м")
         self._log(f"GPIO [ГЛУБИНА +]: Новая глубина {new_depth:.1f} м.")
-        if hasattr(self, "_show_osd"):
-            self._show_osd(f"▲ DEPTH: {new_depth:.1f} m", color="#ffd740")
-        if hasattr(self, "_update_field_hud"):
-            self._update_field_hud()
 
     def _on_gpio_save_snapshot_held(self) -> None:
         """Long-press Button 2: save runtime snapshot with unique timestamp name."""
-        has_data = bool(
-            getattr(self, "_raw_history", None)
-            or getattr(self, "_pre_history", None)
-            or getattr(self, "_result_history", None)
-        )
-        if not has_data:
-            log_gpio_event("[GPIO] Удержание Кнопка 2 [СНАПШОТ]: Нет данных для сохранения")
-            if hasattr(self, "_show_osd"):
-                self._show_osd("⚠ NO DATA TO SAVE", color="#ffb300")
-            return
         saved_name = self._save_snapshot()
         if saved_name:
             log_gpio_event(f"[GPIO] Удержание Кнопка 2 [СНАПШОТ]: Сохранено -> {saved_name}")
             self._log(f"GPIO [LONG-PRESS 2]: Снапшот сохранён -> {saved_name}.")
-            if hasattr(self, "_show_osd"):
-                self._show_osd(f"💾 SAVED: {saved_name}", color="#38bdf8")
+        else:
+            log_gpio_event("[GPIO] Удержание Кнопка 2 [СНАПШОТ]: Нет данных для сохранения")
 
     def _on_gpio_depth_down(self) -> None:
         """Short-press Button 3: decrease B-Scan + A-Scan depth by 0.5 m."""
         new_depth = self._adjust_depth(-0.5)
         log_gpio_event(f"[GPIO] Кнопка 3 [ГЛУБИНА -]: Новая глубина {new_depth:.1f} м")
         self._log(f"GPIO [ГЛУБИНА -]: Новая глубина {new_depth:.1f} м.")
-        if hasattr(self, "_show_osd"):
-            self._show_osd(f"▼ DEPTH: {new_depth:.1f} m", color="#ffd740")
-        if hasattr(self, "_update_field_hud"):
-            self._update_field_hud()
 
     def _on_gpio_toggle_field_view_held(self) -> None:
         """Long-press Button 3: toggle Field View (show/hide right settings panel)."""

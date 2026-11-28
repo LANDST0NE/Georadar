@@ -133,6 +133,7 @@ class AppWindowPreprocessMixin:
 
         pipeline_was_running = self._supervisor.is_running()
         pipeline_was_paused = False
+        captured_ok = False
 
         try:
             if pipeline_was_running:
@@ -186,12 +187,22 @@ class AppWindowPreprocessMixin:
                 f"set={TMP_REFERENCE_SET_NAME}, key={radar_key}, traces={len(collection.traces)}; "
                 "runtime history reset"
             )
+            captured_ok = True
         except Exception as exc:  # noqa: BLE001
             self._show_exception("Failed to capture tmp reference", exc)
         finally:
             if pipeline_was_paused:
-                self._start_run()
+                self._suppress_start_osd = True
+                try:
+                    self._start_run()
+                finally:
+                    self._suppress_start_osd = False
             self._control_button_busy = False
+        if captured_ok:
+            if hasattr(self, "_show_osd") and getattr(self, "_ui_bootstrapped", False):
+                self._show_osd("★ REFERENCE CAPTURED", color="#40c4ff")
+            if hasattr(self, "_update_field_hud"):
+                self._update_field_hud()
 
     def _ensure_preprocess_dialog(self) -> PreprocessDialog:
         """Create preprocessing dialog lazily and wire its signals once."""

@@ -332,6 +332,7 @@ class AppWindow(
         This is the first point at which the log panel is wired in, so it also
         replays any startup entries buffered during the headless init phase.
         """
+        self._ui_bootstrapped = False
         self._build_ui()
         self._attach_log_panel()
         self._flush_pending_startup_log_entries()
@@ -349,6 +350,11 @@ class AppWindow(
         self._init_web_ui()
         if self._is_truthy_env("RADAR_SYSTEM_HEADLESS"):
             self._install_headless_watchdog()
+        self._ui_bootstrapped = True
+        if hasattr(self, "_bscan_max_depth_m"):
+            self._last_osd_bscan_depth = float(self._bscan_max_depth_m.value())
+        if hasattr(self, "_update_field_hud"):
+            self._update_field_hud()
         self._log_debug(
             f"Window bootstrap complete (mode={self._active_processing_mode}, "
             f"ring poll interval={self._timer.interval()}ms)."

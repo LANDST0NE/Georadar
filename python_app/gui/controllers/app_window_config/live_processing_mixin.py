@@ -362,6 +362,20 @@ class AppWindowLiveProcessingMixin:
                 self._draw_bscan_heatmap_from_history()
                 if hasattr(self, "_apply_bscan_depth_range"):
                     self._apply_bscan_depth_range()
+                if hasattr(self, "_bscan_max_depth_m"):
+                    new_depth = float(self._bscan_max_depth_m.value())
+                    prev_depth = getattr(self, "_last_osd_bscan_depth", None)
+                    self._last_osd_bscan_depth = new_depth
+                    if (
+                        getattr(self, "_ui_bootstrapped", False)
+                        and prev_depth is not None
+                        and abs(new_depth - prev_depth) > 1e-6
+                    ):
+                        arrow = "▲" if new_depth > prev_depth else "▼"
+                        if hasattr(self, "_show_osd"):
+                            self._show_osd(f"{arrow} DEPTH: {new_depth:.1f} m", color="#ffd740")
+                        if hasattr(self, "_update_field_hud"):
+                            self._update_field_hud()
             elif self._is_gpr_processing_mode(current_mode):
                 latest = self._drain_results_until_quiet(timeout_s=0.8, poll_s=0.02)
                 collection = latest

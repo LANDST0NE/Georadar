@@ -1,12 +1,12 @@
-"""Builder for snapshot and storage actions section."""
+"""Builder for snapshot and storage actions section (split into buttons + storage params)."""
 
 from __future__ import annotations
 
 from PyQt6.QtWidgets import (
+    QFormLayout,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QPushButton,
     QSizePolicy,
@@ -15,46 +15,47 @@ from PyQt6.QtWidgets import (
 )
 
 
-def build_data_actions_group(owner) -> QGroupBox:
-    """Create snapshot save controls section."""
-    group = QGroupBox("Data Actions")
-    layout = QVBoxLayout(group)
-    layout.setSpacing(8)
-    data_defaults = owner._gui_defaults.data_actions
+def _compact_btn(label: str, *, tooltip: str = "") -> QPushButton:
+    """Create compact 2-column button."""
+    btn = QPushButton(label)
+    btn.setMinimumWidth(0)
+    btn.setFixedHeight(28)
+    btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    if tooltip:
+        btn.setToolTip(tooltip)
+    return btn
 
-    save_button = QPushButton("Save Dataset")
+
+def build_data_actions_buttons_group(owner) -> QGroupBox:
+    """Create compact 2-column data action buttons for the Control tab."""
+    group = QGroupBox("Data Actions")
+    group.setMinimumWidth(0)
+    button_grid = QGridLayout(group)
+    button_grid.setContentsMargins(6, 8, 6, 6)
+    button_grid.setHorizontalSpacing(6)
+    button_grid.setVerticalSpacing(6)
+
+    save_button = _compact_btn("Save Data", tooltip="Save Dataset")
     save_button.clicked.connect(owner._save_snapshot)
-    save_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    save_vna_json_button = QPushButton("Save S21 JSON")
-    save_vna_json_button.setToolTip(
-        "Export one S21 VNA-history JSON per combo from the preprocessed stage (S11 is not included)."
+
+    save_vna_json_button = _compact_btn(
+        "Save JSON",
+        tooltip="Export one S21 VNA-history JSON per combo from the preprocessed stage (S11 is not included).",
     )
     save_vna_json_button.clicked.connect(owner._save_vna_history_json)
-    save_vna_json_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    remove_last_button = QPushButton("Remove Last Measurement")
+
+    remove_last_button = _compact_btn("Del Last", tooltip="Remove Last Measurement")
     remove_last_button.clicked.connect(owner._remove_last_runtime_history)
-    remove_last_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    capture_tmp_reference_button = QPushButton("Capture Tmp Reference")
+
+    capture_tmp_reference_button = _compact_btn("Capture Ref", tooltip="Capture Tmp Reference")
     capture_tmp_reference_button.clicked.connect(owner._capture_tmp_reference)
-    capture_tmp_reference_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    record_button = QPushButton("Start + Record to Disk")
-    record_button.setToolTip(
-        "Start the run (if stopped) and save the next N measurements to the path/name below."
+
+    record_button = _compact_btn(
+        "Start + Record",
+        tooltip="Start the run (if stopped) and save the next N measurements to the path/name in Params.",
     )
     record_button.clicked.connect(owner._start_run_with_recording)
-    record_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    owner._save_count = QSpinBox()
-    owner._save_count.setMinimum(1)
-    owner._save_count.setMaximum(10_000)
-    owner._save_count.setValue(int(data_defaults.save_count))
-    owner._record_count = QSpinBox()
-    owner._record_count.setMinimum(1)
-    owner._record_count.setMaximum(1_000_000)
-    owner._record_count.setValue(int(data_defaults.record_count))
 
-    button_grid = QGridLayout()
-    button_grid.setHorizontalSpacing(8)
-    button_grid.setVerticalSpacing(8)
     button_grid.addWidget(save_button, 0, 0)
     button_grid.addWidget(save_vna_json_button, 0, 1)
     button_grid.addWidget(remove_last_button, 1, 0)
@@ -62,36 +63,60 @@ def build_data_actions_group(owner) -> QGroupBox:
     button_grid.addWidget(record_button, 2, 0, 1, 2)
     button_grid.setColumnStretch(0, 1)
     button_grid.setColumnStretch(1, 1)
-    layout.addLayout(button_grid)
+    return group
 
-    count_row = QHBoxLayout()
-    count_row.setSpacing(8)
-    count_row.addWidget(QLabel("Number of Measurements to Save"))
-    count_row.addWidget(owner._save_count)
-    count_row.addStretch(1)
-    layout.addLayout(count_row)
 
-    record_count_row = QHBoxLayout()
-    record_count_row.setSpacing(8)
-    record_count_row.addWidget(QLabel("Number of Sweeps to Record"))
-    record_count_row.addWidget(owner._record_count)
-    record_count_row.addStretch(1)
-    layout.addLayout(record_count_row)
+def build_data_storage_group(owner) -> QGroupBox:
+    """Create compact storage path/name/count fields for the Params tab."""
+    group = QGroupBox("Storage")
+    group.setMinimumWidth(0)
+    form = QFormLayout(group)
+    form.setContentsMargins(6, 8, 6, 6)
+    form.setHorizontalSpacing(6)
+    form.setVerticalSpacing(4)
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
-    path_row = QHBoxLayout()
-    path_row.setSpacing(8)
+    data_defaults = owner._gui_defaults.data_actions
+
+    owner._save_count = QSpinBox()
+    owner._save_count.setMinimumWidth(0)
+    owner._save_count.setMinimum(1)
+    owner._save_count.setMaximum(10_000)
+    owner._save_count.setValue(int(data_defaults.save_count))
+
+    owner._record_count = QSpinBox()
+    owner._record_count.setMinimumWidth(0)
+    owner._record_count.setMinimum(1)
+    owner._record_count.setMaximum(1_000_000)
+    owner._record_count.setValue(int(data_defaults.record_count))
+
     owner._save_path_input = QLineEdit(str(data_defaults.save_path))
-    browse_button = QPushButton("Browse")
+    owner._save_path_input.setMinimumWidth(0)
+    browse_button = QPushButton("...")
+    browse_button.setFixedWidth(28)
+    browse_button.setToolTip("Browse save directory")
     browse_button.clicked.connect(owner._browse_save_path)
-    path_row.addWidget(QLabel("Path"))
+    path_row = QHBoxLayout()
+    path_row.setContentsMargins(0, 0, 0, 0)
+    path_row.setSpacing(4)
     path_row.addWidget(owner._save_path_input, stretch=1)
     path_row.addWidget(browse_button)
-    layout.addLayout(path_row)
 
-    name_row = QHBoxLayout()
-    name_row.setSpacing(8)
     owner._save_name_input = QLineEdit(str(data_defaults.save_name))
-    name_row.addWidget(QLabel("Name"))
-    name_row.addWidget(owner._save_name_input, stretch=1)
-    layout.addLayout(name_row)
+    owner._save_name_input.setMinimumWidth(0)
+
+    form.addRow("Save N", owner._save_count)
+    form.addRow("Rec N", owner._record_count)
+    form.addRow("Path", path_row)
+    form.addRow("Name", owner._save_name_input)
+    return group
+
+
+def build_data_actions_group(owner) -> QGroupBox:
+    """Backward-compatible combined data actions section."""
+    group = QGroupBox("Data Actions")
+    layout = QVBoxLayout(group)
+    layout.setSpacing(6)
+    layout.addWidget(build_data_actions_buttons_group(owner))
+    layout.addWidget(build_data_storage_group(owner))
     return group

@@ -1,10 +1,10 @@
-"""Shared layout helpers for section builders."""
+"""Shared layout helpers for section builders (compact single-column for 800x480)."""
 
 from __future__ import annotations
 
 from typing import TypeAlias
 
-from PyQt6.QtWidgets import QFormLayout, QHBoxLayout, QWidget
+from PyQt6.QtWidgets import QFormLayout, QSizePolicy, QWidget
 
 
 FormLabel: TypeAlias = str | QWidget
@@ -15,29 +15,15 @@ def build_two_column_form_widget(
     parent: QWidget,
     rows: list[FormRow],
     *,
-    split_index: int | None = None,
+    split_index: int | None = None,  # noqa: ARG001 - kept for API compatibility
 ) -> QWidget:
-    """Build one widget containing two side-by-side form columns."""
+    """Build a compact single-column form widget that fits 280px panels without horizontal scroll."""
     panel = QWidget(parent)
-    panel_layout = QHBoxLayout(panel)
-    panel_layout.setContentsMargins(0, 0, 0, 0)
-    panel_layout.setSpacing(12)
+    panel.setMinimumWidth(0)
+    form = _create_form_layout(panel)
 
-    left_column = QWidget(panel)
-    left_form = _create_form_layout(left_column)
-    right_column = QWidget(panel)
-    right_form = _create_form_layout(right_column)
-
-    panel_layout.addWidget(left_column, stretch=1)
-    panel_layout.addWidget(right_column, stretch=1)
-
-    actual_split_index = (len(rows) + 1) // 2 if split_index is None else split_index
-    actual_split_index = max(0, min(actual_split_index, len(rows)))
-
-    for row in rows[:actual_split_index]:
-        _add_form_row(left_form, row)
-    for row in rows[actual_split_index:]:
-        _add_form_row(right_form, row)
+    for row in rows:
+        _add_form_row(form, row)
     return panel
 
 
@@ -45,16 +31,20 @@ def _create_form_layout(parent: QWidget) -> QFormLayout:
     """Create a compact growing form layout for one column."""
     form = QFormLayout(parent)
     form.setContentsMargins(0, 0, 0, 0)
-    form.setHorizontalSpacing(10)
-    form.setVerticalSpacing(6)
+    form.setHorizontalSpacing(6)
+    form.setVerticalSpacing(4)
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     return form
 
 
 def _add_form_row(form: QFormLayout, row: FormRow) -> None:
-    """Append one form row, with or without an explicit label."""
+    """Append one form row, ensuring widgets do not force wide horizontal bounds."""
     if isinstance(row, tuple):
         label, field = row
+        field.setMinimumWidth(0)
+        if field.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Fixed:
+            field.setSizePolicy(QSizePolicy.Policy.Expanding, field.sizePolicy().verticalPolicy())
         form.addRow(label, field)
         return
+    row.setMinimumWidth(0)
     form.addRow(row)

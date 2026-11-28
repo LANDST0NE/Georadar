@@ -51,17 +51,22 @@ class AppWindowSnapshotMixin:
         self._drain_runtime_rings_for_snapshot()
 
         if not self._raw_history and not self._pre_history and not self._result_history:
+            if hasattr(self, "_show_osd") and getattr(self, "_ui_bootstrapped", False):
+                self._show_osd("⚠ NO DATA TO SAVE", color="#ffb300")
             self._show_error("No runtime data is available for save", details=self._runtime_history_details())
             return None
 
         unique_name = self._generate_unique_snapshot_name()
-        return self._write_snapshot_dataset(
+        saved = self._write_snapshot_dataset(
             list(self._raw_history),
             list(self._pre_history),
             list(self._result_history),
             int(self._save_count.value()),
             snapshot_name_override=unique_name,
         )
+        if saved and hasattr(self, "_show_osd") and getattr(self, "_ui_bootstrapped", False):
+            self._show_osd(f"💾 SAVED: {saved}", color="#38bdf8")
+        return saved
 
     def _snapshot_destination_dir(self) -> Path:
         """The directory a save/record would create now, from the current path/name fields.

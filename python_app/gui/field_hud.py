@@ -42,8 +42,10 @@ class FieldHudBar(QFrame):
         )
         layout.addWidget(self.depth_label)
 
-        self.ref_label = QLabel("REF: OFF", self)
+        self.ref_label = QPushButton("REF: OFF", self)
+        self.ref_label.setCursor(Qt.CursorShape.PointingHandCursor)
         self.ref_label.setMinimumWidth(0)
+        self.ref_label.setFixedHeight(24)
         layout.addWidget(self.ref_label)
 
         self.peak_label = QLabel("PEAK: --", self)
@@ -96,14 +98,16 @@ class FieldHudBar(QFrame):
         if active:
             text = "REF: ON"
             style = (
-                "color: #40c4ff; background-color: #00283d; border: 1px solid #0288d1; "
-                "border-radius: 3px; padding: 2px 6px; font-family: monospace; font-size: 11px; font-weight: 800;"
+                "QPushButton { color: #40c4ff; background-color: #00283d; border: 1px solid #0288d1; "
+                "border-radius: 3px; padding: 2px 6px; font-family: monospace; font-size: 11px; font-weight: 800; }"
+                "QPushButton:hover { background-color: #003b5c; }"
             )
         else:
             text = "REF: OFF"
             style = (
-                "color: #94a3b8; background-color: #1e293b; border: 1px solid #334155; "
-                "border-radius: 3px; padding: 2px 6px; font-family: monospace; font-size: 11px; font-weight: 700;"
+                "QPushButton { color: #94a3b8; background-color: #1e293b; border: 1px solid #334155; "
+                "border-radius: 3px; padding: 2px 6px; font-family: monospace; font-size: 11px; font-weight: 700; }"
+                "QPushButton:hover { background-color: #334155; }"
             )
         if self.ref_label.text() != text:
             self.ref_label.setText(text)

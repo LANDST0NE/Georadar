@@ -289,8 +289,6 @@ class AppWindowBscanPlotMixin:
 
             self._bscan_ascan_curve = pg.PlotDataItem(
                 pen=pg.mkPen("#38bdf8", width=2.0),
-                fillLevel=0.0,
-                brush=pg.mkBrush(56, 189, 248, 50),
             )
             self._bscan_ascan_curve.setZValue(10)
             ascan.addItem(self._bscan_ascan_curve)

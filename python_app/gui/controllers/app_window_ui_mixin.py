@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -29,7 +30,8 @@ from PyQt6.QtWidgets import (
 import pyqtgraph as pg
 
 from python_app.gui.controllers.sections import (
-    build_data_actions_group,
+    build_data_actions_buttons_group,
+    build_data_storage_group,
     build_primary_actions_group,
     build_preprocess_summary_group,
     build_processing_group,
@@ -63,6 +65,7 @@ class AppWindowUiMixin:
 
         self._field_hud_bar = FieldHudBar(root)
         self._field_hud_bar.field_view_button.clicked.connect(lambda: self._toggle_field_view())
+        self._field_hud_bar.ref_label.clicked.connect(lambda: self._toggle_reference_from_hud())
         root_vbox.addWidget(self._field_hud_bar, stretch=0)
 
         main_content = QWidget(root)
@@ -193,31 +196,55 @@ class AppWindowUiMixin:
         root_layout.addWidget(self._settings_toggle_button, stretch=0)
 
     def _build_settings_panel(self, root_layout: QHBoxLayout, root: QWidget) -> None:
-        """Build compact ~260px right settings panel inside QScrollArea."""
+        """Build compact 280px 3-tab right panel (Control | Params | Logs) for 800x480."""
         self._settings_panel = QWidget(root)
-        self._settings_panel.setFixedWidth(260)
+        self._settings_panel.setFixedWidth(280)
         self._settings_panel.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
         right_layout = QVBoxLayout(self._settings_panel)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.setSpacing(6)
+        right_layout.setSpacing(4)
 
         # Build log early so `_show_error()` can append text even during
         # subsequent group construction if something fails.
         self._log_panel = self._build_log_panel()
 
-        right_layout.addWidget(build_primary_actions_group(self), stretch=0)
-        right_layout.addWidget(self._build_settings_scroll(), stretch=1)
+        self._settings_tabs = QTabWidget(self._settings_panel)
+        self._settings_tabs.setDocumentMode(True)
+        self._settings_tabs.setMinimumWidth(0)
 
-        self._status_label = QLabel("Status: idle", self._settings_panel)
+        # Tab 1: Control (Actions + Data Actions buttons + Status/History)
+        control_tab = QWidget(self._settings_tabs)
+        control_tab.setMinimumWidth(0)
+        control_layout = QVBoxLayout(control_tab)
+        control_layout.setContentsMargins(4, 6, 4, 4)
+        control_layout.setSpacing(6)
+        control_layout.addWidget(build_primary_actions_group(self))
+        control_layout.addWidget(build_data_actions_buttons_group(self))
+
+        self._status_label = QLabel("Status: idle", control_tab)
         self._status_label.setObjectName("statusLabel")
-        right_layout.addWidget(self._status_label)
+        self._status_label.setMinimumWidth(0)
+        control_layout.addWidget(self._status_label)
 
-        self._history_label = QLabel("History: raw=0, preprocessed=0, results=0", self._settings_panel)
+        self._history_label = QLabel("History: raw=0, pre=0, res=0", control_tab)
         self._history_label.setObjectName("hintLabel")
-        right_layout.addWidget(self._history_label)
+        self._history_label.setMinimumWidth(0)
+        self._history_label.setWordWrap(True)
+        control_layout.addWidget(self._history_label)
+        control_layout.addStretch(1)
 
-        right_layout.addWidget(self._log_panel, stretch=0)
-        root_layout.addWidget(self._settings_panel, stretch=7)
+        # Tab 2: Params (Single-column scroll area with horizontal scroll disabled)
+        params_scroll = self._build_settings_scroll()
+
+        # Tab 3: Logs (Full-height runtime log)
+        logs_tab = self._log_panel
+
+        self._settings_tabs.addTab(control_tab, "Control")
+        self._settings_tabs.addTab(params_scroll, "Params")
+        self._settings_tabs.addTab(logs_tab, "Logs")
+
+        right_layout.addWidget(self._settings_tabs, stretch=1)
+        root_layout.addWidget(self._settings_panel, stretch=0)
 
     def _build_log_panel(self) -> QWidget:
         """Build runtime log block with collapsible log body."""
@@ -271,30 +298,30 @@ class AppWindowUiMixin:
         return panel
 
     def _build_settings_scroll(self) -> QScrollArea:
-        """Build scroll area with all control groups in display order."""
-        # All control groups are placed into a scroll area so right panel
-        # remains usable on smaller screens and with future extra controls.
+        """Build single-column scroll area with horizontal scroll disabled."""
         controls = QWidget(self._settings_panel)
+        controls.setMinimumWidth(0)
         controls_layout = QVBoxLayout(controls)
-        controls_layout.setContentsMargins(0, 0, 12, 0)
-        controls_layout.setSpacing(10)
+        controls_layout.setContentsMargins(4, 6, 6, 6)
+        controls_layout.setSpacing(8)
         for group in self._build_control_groups():
             controls_layout.addWidget(group)
         controls_layout.addStretch(1)
 
         scroll = QScrollArea(self._settings_panel)
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(controls)
         return scroll
 
     def _build_control_groups(self) -> list[QGroupBox]:
-        """Create all settings groups in top-to-bottom order."""
+        """Create all settings groups in top-to-bottom order for Params tab."""
         return [
-            build_data_actions_group(self),
+            build_processing_group(self),
+            build_data_storage_group(self),
             build_switch_group(self),
             build_preprocess_summary_group(self),
-            build_processing_group(self),
             build_radar_group(self),
         ]
 
@@ -326,9 +353,28 @@ class AppWindowUiMixin:
 
     def _show_osd(self, text: str, *, color: str = "#00e676", duration_ms: int = 1200) -> None:
         """Show floating semi-transparent OSD notification over the plot area."""
+        if self._is_truthy_env("RADAR_SYSTEM_HEADLESS"):
+            return
         banner = getattr(self, "_osd_banner", None)
         if banner is not None:
             banner.show_message(text, color=color, duration_ms=duration_ms)
+
+    def _toggle_reference_from_hud(self) -> None:
+        """Toggle S21 reference when clicking the REF badge in the top HUD."""
+        ref_sets = getattr(self, "_selected_preprocess_sets", None)
+        if isinstance(ref_sets, dict) and ref_sets.get("s21_reference"):
+            ref_sets["s21_reference"] = ""
+            if hasattr(self, "_refresh_preprocess_summary_labels"):
+                self._refresh_preprocess_summary_labels()
+            if hasattr(self, "_reset_runtime_history"):
+                self._reset_runtime_history()
+            if hasattr(self, "_supervisor") and self._supervisor.is_processor_running():
+                self._write_live_processing_config(history_command="clear_all", bump_history_seq=True)
+            self._log("S21 Reference disabled (REF: OFF).")
+            self._update_field_hud()
+            self._show_osd("REF: OFF", color="#94a3b8")
+        else:
+            self._capture_tmp_reference()
 
     def _update_field_hud(self) -> None:
         """Refresh Field HUD telemetry badges from current AppWindow state."""

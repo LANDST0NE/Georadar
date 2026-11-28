@@ -184,6 +184,14 @@ class AppWindowPipelineMixin:
             else:
                 self._status_label.setText("Status: running")
                 self._log(f"Pipeline started; managed processes: {pid_text}")
+            if (
+                hasattr(self, "_show_osd")
+                and getattr(self, "_ui_bootstrapped", False)
+                and not getattr(self, "_suppress_start_osd", False)
+            ):
+                self._show_osd("● SCANNING", color="#00e676")
+            if hasattr(self, "_update_field_hud"):
+                self._update_field_hud()
         except Exception as exc:  # noqa: BLE001
             self._single_capture_active = False
             self._single_capture_start_ns = None
@@ -297,6 +305,10 @@ class AppWindowPipelineMixin:
                 self._log("Acquisition stopped (data_processor kept running)")
             else:
                 self._log("Pipeline stopped")
+            if hasattr(self, "_show_osd") and getattr(self, "_ui_bootstrapped", False):
+                self._show_osd("■ STOPPED", color="#ff5252")
+        if hasattr(self, "_update_field_hud"):
+            self._update_field_hud()
 
     def _stop_all_processes(self) -> None:
         """Stop all managed pipeline processes and close all readers."""
