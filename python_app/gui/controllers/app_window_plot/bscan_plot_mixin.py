@@ -243,7 +243,9 @@ class AppWindowBscanPlotMixin:
 
     def _ensure_bscan_plot_items(self) -> None:
         """Create persistent B-Scan and Live A-Scan plot items once."""
-        if getattr(self, "_bscan_image_item", None) is None:
+        image_item = getattr(self, "_bscan_image_item", None)
+        scene_fn = getattr(image_item, "scene", None)
+        if image_item is None or (callable(scene_fn) and scene_fn() is None):
             self._configure_bscan_plot_axes()
             self._bscan_image_item = pg.ImageItem(axisOrder="row-major")
             self._bscan_image_item.setZValue(0)
