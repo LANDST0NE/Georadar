@@ -21,15 +21,17 @@ from python_app.gui.controllers.sections.layout_helpers import build_two_column_
 def build_radar_group(owner) -> QGroupBox:
     """Create radar settings controls and labels."""
     group = QGroupBox("Radar")
+    group.setMinimumWidth(0)
     layout = QVBoxLayout(group)
-    layout.setContentsMargins(10, 10, 10, 10)
-    layout.setSpacing(8)
+    layout.setContentsMargins(6, 6, 6, 6)
+    layout.setSpacing(6)
     defaults = owner._defaults_config.radar
 
     owner._vna_radar_settings_panel = QWidget(group)
+    owner._vna_radar_settings_panel.setMinimumWidth(0)
     vna_layout = QVBoxLayout(owner._vna_radar_settings_panel)
     vna_layout.setContentsMargins(0, 0, 0, 0)
-    vna_layout.setSpacing(8)
+    vna_layout.setSpacing(6)
 
     owner._start_hz_input = QLineEdit(f"{defaults.sweep.start_hz:g}")
     owner._stop_hz_input = QLineEdit(f"{defaults.sweep.stop_hz:g}")
@@ -47,10 +49,11 @@ def build_radar_group(owner) -> QGroupBox:
     owner._radar_stop_label = QLabel("Stop Hz")
     owner._radar_points_label = QLabel("Points")
     owner._radar_ifbw_label = QLabel("IF BW Hz")
-    owner._radar_power_label = QLabel("Stimulus Power dBm")
+    owner._radar_power_label = QLabel("Power dBm")
 
     owner._radar_limits_hint = QLabel("Device limits are not available.")
     owner._radar_limits_hint.setObjectName("hintLabel")
+    owner._radar_limits_hint.setWordWrap(True)
 
     vna_layout.addWidget(
         build_two_column_form_widget(

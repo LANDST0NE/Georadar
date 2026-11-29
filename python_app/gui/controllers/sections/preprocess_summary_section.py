@@ -10,10 +10,11 @@ from python_app.orchestration.preprocess_assets import VISIBLE_PREPROCESS_ASSET_
 
 def build_preprocess_summary_group(owner) -> QGroupBox:
     """Create selected preprocess-set summary section."""
-    group = QGroupBox("Selected Preprocess Sets")
+    group = QGroupBox("Preprocess Sets")
+    group.setMinimumWidth(0)
     layout = QVBoxLayout(group)
-    layout.setContentsMargins(10, 10, 10, 10)
-    layout.setSpacing(8)
+    layout.setContentsMargins(4, 6, 4, 4)
+    layout.setSpacing(4)
 
     owner._selected_preprocess_labels = {}
     rows = []

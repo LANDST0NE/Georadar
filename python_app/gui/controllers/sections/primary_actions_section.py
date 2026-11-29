@@ -6,10 +6,11 @@ from PyQt6.QtWidgets import QGridLayout, QGroupBox, QPushButton, QSizePolicy
 
 
 def _expanding_button(label: str, *, tooltip: str = "") -> QPushButton:
-    """Create horizontally expanding compact action button."""
+    """Create horizontally expanding compact action button with descender-safe height."""
     button = QPushButton(label)
     button.setMinimumWidth(0)
-    button.setFixedHeight(28)
+    button.setMinimumHeight(30)
+    button.setStyleSheet("padding: 4px 6px;")
     button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     if tooltip:
         button.setToolTip(tooltip)

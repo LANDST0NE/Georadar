@@ -42,6 +42,16 @@ from python_app.gui.field_hud import FieldHudBar, OsdBanner
 from python_app.logging_setup import LOG_LEVELS
 
 
+class _ViewportWidthScrollArea(QScrollArea):
+    """ScrollArea that locks its inner widget width to the viewport width."""
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        widget = self.widget()
+        if widget is not None:
+            widget.setFixedWidth(max(100, self.viewport().width()))
+
+
 class AppWindowUiMixin:
     """Build and wire all static widgets used by :class:`AppWindow`.
 
@@ -211,6 +221,9 @@ class AppWindowUiMixin:
         self._settings_tabs = QTabWidget(self._settings_panel)
         self._settings_tabs.setDocumentMode(True)
         self._settings_tabs.setMinimumWidth(0)
+        self._settings_tabs.setStyleSheet(
+            "QTabBar::tab { min-height: 28px; padding: 3px 8px; }"
+        )
 
         # Tab 1: Control (Actions + Data Actions buttons + Status/History)
         control_tab = QWidget(self._settings_tabs)
@@ -247,12 +260,11 @@ class AppWindowUiMixin:
         root_layout.addWidget(self._settings_panel, stretch=0)
 
     def _build_log_panel(self) -> QWidget:
-        """Build runtime log block with collapsible log body."""
-        self._log_panel_title = QLabel("Runtime Log", self._settings_panel)
-        self._log_panel_title.setObjectName("hintLabel")
-
+        """Build runtime log block with compact header and widget-width line wrapping."""
         self._log_toggle_button = QPushButton(self._settings_panel)
         self._log_toggle_button.setObjectName("sectionToggleButton")
+        self._log_toggle_button.setMinimumHeight(28)
+        self._log_toggle_button.setStyleSheet("padding: 3px 6px;")
         self._log_toggle_button.clicked.connect(lambda: self._toggle_log_panel())
 
         # Log-level selector: live verbosity control, persisted to run_config.
@@ -260,6 +272,7 @@ class AppWindowUiMixin:
         self._log_level_label.setObjectName("hintLabel")
         self._log_level_combo = QComboBox(self._settings_panel)
         self._log_level_combo.setObjectName("logLevelCombo")
+        self._log_level_combo.setMinimumWidth(0)
         self._log_level_combo.addItems([name.capitalize() for name in LOG_LEVELS])
         self._log_level_combo.setToolTip("Logging verbosity — applied live and saved to run_config")
         current_level = self._defaults_config.logging.level.capitalize()
@@ -273,22 +286,23 @@ class AppWindowUiMixin:
         self._log_box.setObjectName("runtimeLogBox")
         self._log_box.setReadOnly(True)
         self._log_box.setUndoRedoEnabled(False)
+        self._log_box.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+        self._log_box.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._log_box.setMinimumHeight(170)
         self._log_box.document().setMaximumBlockCount(1200)
 
         panel = QWidget(self._settings_panel)
+        panel.setMinimumWidth(0)
         panel_layout = QVBoxLayout(panel)
-        panel_layout.setContentsMargins(0, 0, 0, 0)
+        panel_layout.setContentsMargins(4, 6, 4, 4)
         panel_layout.setSpacing(6)
 
         header_row = QWidget(panel)
         header_layout = QHBoxLayout(header_row)
         header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(8)
-        header_layout.addWidget(self._log_panel_title)
-        header_layout.addStretch(1)
+        header_layout.setSpacing(6)
         header_layout.addWidget(self._log_level_label)
-        header_layout.addWidget(self._log_level_combo)
+        header_layout.addWidget(self._log_level_combo, stretch=1)
         header_layout.addWidget(self._log_toggle_button)
 
         panel_layout.addWidget(header_row)
@@ -298,17 +312,19 @@ class AppWindowUiMixin:
         return panel
 
     def _build_settings_scroll(self) -> QScrollArea:
-        """Build single-column scroll area with horizontal scroll disabled."""
+        """Build single-column scroll area strictly locked to viewport width."""
         controls = QWidget(self._settings_panel)
         controls.setMinimumWidth(0)
+        controls.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         controls_layout = QVBoxLayout(controls)
-        controls_layout.setContentsMargins(4, 6, 6, 6)
-        controls_layout.setSpacing(8)
+        controls_layout.setContentsMargins(4, 4, 4, 4)
+        controls_layout.setSpacing(6)
         for group in self._build_control_groups():
+            group.setMinimumWidth(0)
             controls_layout.addWidget(group)
         controls_layout.addStretch(1)
 
-        scroll = QScrollArea(self._settings_panel)
+        scroll = _ViewportWidthScrollArea(self._settings_panel)
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)

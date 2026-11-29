@@ -157,7 +157,7 @@ def build_processing_group(owner) -> QGroupBox:
     owner._bscan_stop_freq_mhz.setSingleStep(10.0)
     owner._bscan_stop_freq_mhz.setValue(float(bscan_defaults.stop_freq_mhz))
 
-    owner._bscan_subtract_mean_ascan = QCheckBox("Subtract mean A-scan")
+    owner._bscan_subtract_mean_ascan = QCheckBox("Mean Sub")
     owner._bscan_subtract_mean_ascan.setChecked(bool(bscan_defaults.subtract_mean_ascan))
 
     bscan_page = _build_processing_mode_page(

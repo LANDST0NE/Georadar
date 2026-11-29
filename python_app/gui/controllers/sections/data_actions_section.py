@@ -16,10 +16,11 @@ from PyQt6.QtWidgets import (
 
 
 def _compact_btn(label: str, *, tooltip: str = "") -> QPushButton:
-    """Create compact 2-column button."""
+    """Create compact 2-column button with descender-safe height."""
     btn = QPushButton(label)
     btn.setMinimumWidth(0)
-    btn.setFixedHeight(28)
+    btn.setMinimumHeight(30)
+    btn.setStyleSheet("padding: 4px 6px;")
     btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     if tooltip:
         btn.setToolTip(tooltip)
@@ -71,29 +72,33 @@ def build_data_storage_group(owner) -> QGroupBox:
     group = QGroupBox("Storage")
     group.setMinimumWidth(0)
     form = QFormLayout(group)
-    form.setContentsMargins(6, 8, 6, 6)
+    form.setContentsMargins(6, 6, 6, 6)
     form.setHorizontalSpacing(6)
-    form.setVerticalSpacing(4)
+    form.setVerticalSpacing(5)
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
     data_defaults = owner._gui_defaults.data_actions
 
     owner._save_count = QSpinBox()
     owner._save_count.setMinimumWidth(0)
+    owner._save_count.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     owner._save_count.setMinimum(1)
     owner._save_count.setMaximum(10_000)
     owner._save_count.setValue(int(data_defaults.save_count))
 
     owner._record_count = QSpinBox()
     owner._record_count.setMinimumWidth(0)
+    owner._record_count.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     owner._record_count.setMinimum(1)
     owner._record_count.setMaximum(1_000_000)
     owner._record_count.setValue(int(data_defaults.record_count))
 
     owner._save_path_input = QLineEdit(str(data_defaults.save_path))
     owner._save_path_input.setMinimumWidth(0)
+    owner._save_path_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     browse_button = QPushButton("...")
-    browse_button.setFixedWidth(28)
+    browse_button.setFixedWidth(26)
+    browse_button.setMinimumHeight(26)
     browse_button.setToolTip("Browse save directory")
     browse_button.clicked.connect(owner._browse_save_path)
     path_row = QHBoxLayout()
@@ -104,6 +109,7 @@ def build_data_storage_group(owner) -> QGroupBox:
 
     owner._save_name_input = QLineEdit(str(data_defaults.save_name))
     owner._save_name_input.setMinimumWidth(0)
+    owner._save_name_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     form.addRow("Save N", owner._save_count)
     form.addRow("Rec N", owner._record_count)
